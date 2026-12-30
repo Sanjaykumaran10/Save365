@@ -2,8 +2,15 @@
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:statusBarColor">#F5F6FA</item>
+        <item name="android:statusBarColor">#F5F6F1</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
-        <item name="android:windowBackground">#F5F6FA</item>
+        <item name="android:colorAccent">#465C00</item>
+        <item name="android:windowBackground">#F5F6F1</item>
+    </style>
+    <style name="Save365TimePickerLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#465C00</item>
+    </style>
+    <style name="Save365TimePickerDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#D0FB39</item>
     </style>
 </resources>

@@ -30,7 +30,7 @@ import kotlin.random.Random
 internal fun MilestoneCollection(challenge: Challenge) {
     val colors = MaterialTheme.colorScheme
     val reached = remember(challenge.deposits, challenge.multiplier, challenge.count) { challenge.reachedMilestones() }
-    Surface(shape = RoundedCornerShape(22.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outline)) {
+    Surface(shape = RoundedCornerShape(22.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Milestones", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -67,7 +67,7 @@ private data class Particle(val angle: Float, val distance: Float, val length: F
 internal fun MilestoneDialog(celebration: MilestoneCelebration, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val progress = remember(celebration) { Animatable(0f) }
-    val palette = listOf(colors.primary, colors.secondary, Color(0xFFF7BA59), Color(0xFF91DCC0), Color(0xFFA9A0F4))
+    val palette = listOf(BrandLime, colors.primary, colors.secondary, Color(0xFFE2E8C5), Color(0xFF779E27))
     val particles = remember(celebration, palette) {
         val random = Random(365)
         List(40) {
@@ -108,5 +108,5 @@ internal fun MilestoneDialog(celebration: MilestoneCelebration, onDismiss: () ->
                 }
             }
         },
-        confirmButton = { Button(onClick = onDismiss) { Text("Keep saving") } })
+        confirmButton = { Button(colors = brandButtonColors(), onClick = onDismiss) { Text("Keep saving") } })
 }

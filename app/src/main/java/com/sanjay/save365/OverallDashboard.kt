@@ -23,7 +23,7 @@ import java.time.ZoneId
 internal fun InsightsScopeControl(overall: Boolean, onChange: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(16.dp), color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline)) {
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf(true to "Overall", false to "This challenge").forEach { (value, label) ->
                 Surface(onClick = { onChange(value) }, modifier = Modifier.weight(1f),
@@ -43,7 +43,7 @@ internal fun InsightsScopeControl(overall: Boolean, onChange: (Boolean) -> Unit)
 internal fun HomeOverallShortcut(challengeCount: Int, enabled: Boolean, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onOpen, enabled = enabled, shape = RoundedCornerShape(18.dp),
-        color = colors.surface, border = BorderStroke(1.dp, colors.outline)) {
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Symbol(Glyph.STACK, colors.primary, Modifier.size(30.dp))
             Spacer(Modifier.width(18.dp))
@@ -65,7 +65,7 @@ internal fun OverallDashboard(challenges: List<Challenge>, today: LocalDate, onC
         Column(modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Overall dashboard", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Your combined savings will appear here once you create a challenge.", color = colors.onSurfaceVariant)
-            Button(onClick = onCreateChallenge) { Text("Create challenge") }
+            Button(colors = brandButtonColors(), onClick = onCreateChallenge) { Text("Create challenge") }
         }
         return
     }
@@ -88,26 +88,26 @@ internal fun OverallDashboard(challenges: List<Challenge>, today: LocalDate, onC
                 color = colors.onSurfaceVariant, fontSize = 13.sp)
         }
         item {
-            Surface(shape = RoundedCornerShape(24.dp), color = colors.primaryContainer) {
+            Surface(shape = RoundedCornerShape(24.dp), color = BrandCharcoal) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text("Combined savings", color = colors.onPrimaryContainer, fontSize = 13.sp)
-                    Text(money(overall.saved), color = colors.onPrimaryContainer, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                    Text("Goal ${money(overall.target)}", color = colors.onPrimaryContainer, fontSize = 13.sp)
+                    Text("Combined savings", color = BrandMutedOnDark, fontSize = 13.sp)
+                    Text(money(overall.saved), color = BrandLime, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text("Goal ${money(overall.target)}", color = BrandMutedOnDark, fontSize = 13.sp)
                     Spacer(Modifier.height(15.dp))
                     LinearProgressIndicator(progress = { overall.progress }, modifier = Modifier.fillMaxWidth().height(9.dp),
-                        color = colors.primary, trackColor = colors.surface.copy(alpha = .7f))
+                        color = BrandLime, trackColor = BrandCardTrack)
                     Spacer(Modifier.height(9.dp))
-                    Text("${(overall.progress * 100).toInt()}% of combined goal", color = colors.onPrimaryContainer, fontSize = 12.sp)
+                    Text("${(overall.progress * 100).toInt()}% of combined goal", color = BrandMutedOnDark, fontSize = 12.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DashboardMetric("Remaining to save", money(overall.remaining), Modifier.weight(1f), colors.onPrimaryContainer)
-                        DashboardMetric("Completed", "${overall.completed} / ${overall.challenges.size}", Modifier.weight(1f), colors.onPrimaryContainer)
+                        DashboardMetric("Remaining to save", money(overall.remaining), Modifier.weight(1f), BrandOnDark)
+                        DashboardMetric("Completed", "${overall.completed} / ${overall.challenges.size}", Modifier.weight(1f), BrandOnDark)
                     }
                 }
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(22.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outline)) {
+            Surface(shape = RoundedCornerShape(22.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("Saving activity", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,7 +125,7 @@ internal fun OverallDashboard(challenges: List<Challenge>, today: LocalDate, onC
         item { Text("Challenge breakdown", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
         items(overall.challenges, key = { it.id }) { c ->
             Surface(onClick = { onChooseChallenge(c.id) }, shape = RoundedCornerShape(20.dp),
-                color = colors.surface, border = BorderStroke(1.dp, colors.outline)) {
+                color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(c.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

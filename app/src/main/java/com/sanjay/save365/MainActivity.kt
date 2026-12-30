@@ -80,21 +80,40 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+internal val BrandCharcoal=Color(0xFF191A21)
+internal val BrandLime=Color(0xFFD0FB39)
+internal val BrandOnDark=Color(0xFFF4F6EE)
+internal val BrandMutedOnDark=Color(0xFFBFC4B6)
+internal val BrandCardTrack=Color(0xFF42473D)
 private data class Palette(val accent:Color,val accentSoft:Color,val ink:Color,val base:Color,val panel:Color,
     val muted:Color,val line:Color,val card:Color,val saved:Color,val savedSoft:Color,val onAccent:Color)
-private val LightPalette=Palette(Color(0xFF6554D9),Color(0xFFEDEAFF),Color(0xFF202943),Color(0xFFF5F6FA),Color.White,
-    Color(0xFF68738A),Color(0xFFE2E6EF),Color(0xFF222A45),Color(0xFF17765D),Color(0xFFDCF3EA),Color.White)
-private val DarkPalette=Palette(Color(0xFFB5A8FF),Color(0xFF38304E),Color(0xFFF0F1FC),Color(0xFF13151D),Color(0xFF20232F),
-    Color(0xFFB3BCD0),Color(0xFF3B4151),Color(0xFF252E49),Color(0xFF9BE8CE),Color(0xFF1C3E35),Color(0xFF241B47))
+private val LightPalette=Palette(Color(0xFF465C00),Color(0xFFE9F5BE),BrandCharcoal,Color(0xFFF5F6F1),Color.White,
+    Color(0xFF5B6356),Color(0xFFDCE0D5),BrandCharcoal,Color(0xFF3E5C11),Color(0xFFE3F1CA),Color.White)
+private val DarkPalette=Palette(BrandLime,Color(0xFF303A1D),BrandOnDark,Color(0xFF111215),Color(0xFF1D1F23),
+    Color(0xFFAEB5A7),Color(0xFF383D36),BrandCharcoal,Color(0xFFB8E854),Color(0xFF29381D),BrandCharcoal)
 private val LocalPalette=staticCompositionLocalOf{LightPalette}
 internal fun money(n:Long)="₹"+NumberFormat.getIntegerInstance(Locale("en","IN")).format(n)
+@Composable
+internal fun brandButtonColors()=ButtonDefaults.buttonColors(containerColor=BrandLime,contentColor=BrandCharcoal)
 private fun paletteColors(p:Palette,dark:Boolean)=if(dark) darkColorScheme(
     primary=p.accent,onPrimary=p.onAccent,primaryContainer=p.accentSoft,onPrimaryContainer=p.accent,
+    secondary=p.saved,onSecondary=BrandCharcoal,secondaryContainer=p.savedSoft,onSecondaryContainer=p.saved,
+    tertiary=p.accent,onTertiary=BrandCharcoal,tertiaryContainer=p.accentSoft,onTertiaryContainer=p.accent,
     background=p.base,onBackground=p.ink,surface=p.panel,onSurface=p.ink,onSurfaceVariant=p.muted,surfaceVariant=p.base,
-    secondary=p.saved,secondaryContainer=p.savedSoft,onSecondaryContainer=p.saved,outline=p.line,outlineVariant=p.line)
-else lightColorScheme(primary=p.accent,onPrimary=p.onAccent,primaryContainer=p.accentSoft,onPrimaryContainer=p.accent,
+    surfaceTint=Color(0xFF747D5F),outline=Color(0xFF747C6E),outlineVariant=p.line,
+    inverseSurface=Color(0xFFF2F4ED),inverseOnSurface=BrandCharcoal,inversePrimary=Color(0xFF465C00),
+    surfaceDim=p.base,surfaceBright=Color(0xFF373A3D),surfaceContainerLowest=Color(0xFF0E1012),
+    surfaceContainerLow=p.base,surfaceContainer=p.panel,surfaceContainerHigh=Color(0xFF282B2D),surfaceContainerHighest=Color(0xFF313532))
+else lightColorScheme(
+    primary=p.accent,onPrimary=p.onAccent,primaryContainer=p.accentSoft,onPrimaryContainer=p.accent,
+    secondary=p.saved,onSecondary=Color.White,secondaryContainer=p.savedSoft,onSecondaryContainer=p.saved,
+    tertiary=p.accent,onTertiary=Color.White,tertiaryContainer=p.accentSoft,onTertiaryContainer=p.accent,
     background=p.base,onBackground=p.ink,surface=p.panel,onSurface=p.ink,onSurfaceVariant=p.muted,surfaceVariant=p.base,
-    secondary=p.saved,secondaryContainer=p.savedSoft,onSecondaryContainer=p.saved,outline=p.line,outlineVariant=p.line,error=Color(0xFFB42338))
+    surfaceTint=Color(0xFF687D36),outline=Color(0xFF788271),outlineVariant=p.line,
+    inverseSurface=BrandCharcoal,inverseOnSurface=BrandOnDark,inversePrimary=BrandLime,
+    surfaceDim=Color(0xFFE1E4DC),surfaceBright=Color.White,surfaceContainerLowest=Color.White,
+    surfaceContainerLow=Color(0xFFFAFBF7),surfaceContainer=p.base,surfaceContainerHigh=Color(0xFFEAEEE5),surfaceContainerHighest=Color(0xFFE2E6DD),
+    error=Color(0xFFB42338))
 
 enum class DocumentKind { BACKUP, RESTORE, CSV, JSON }
 data class PendingDocument(val kind:DocumentKind,val uri:Uri)
@@ -317,7 +336,7 @@ class MainActivity : FragmentActivity() {
         else model.updateReminder(enabled)
     }
     private fun selectTime() {
-        TimePickerDialog(this,if(model.darkTheme)android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true).show()
+        TimePickerDialog(this,if(model.darkTheme)R.style.Save365TimePickerDark else R.style.Save365TimePickerLight,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true).show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -428,7 +447,7 @@ internal fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modi
     }
 }
 @Composable
-private fun DiceFace(modifier: Modifier = Modifier, face: Int = 5, color: Color = Color.White) {
+private fun DiceFace(modifier: Modifier = Modifier, face: Int = 5, color: Color = BrandCharcoal) {
     val p=LocalPalette.current
     Canvas(modifier) {
         val u = size.minDimension / 100f
@@ -442,7 +461,7 @@ private fun DiceFace(modifier: Modifier = Modifier, face: Int = 5, color: Color 
             5 -> listOf(29 to 29,71 to 29,50 to 50,29 to 71,71 to 71)
             else -> listOf(29 to 27,71 to 27,29 to 50,71 to 50,29 to 73,71 to 73)
         }
-        points.forEach { (x,y) -> drawCircle(LightPalette.accent, radius=w*.075f,center=Offset(x*u,y*u)) }
+        points.forEach { (x,y) -> drawCircle(BrandLime, radius=w*.075f,center=Offset(x*u,y*u)) }
     }
 }
 @Composable
@@ -473,7 +492,7 @@ private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->U
             PinField(pin, { pin = it; model.clearError() }, if (model.configured) "Your PIN" else "Create a six-digit PIN")
             if (!model.configured) { Spacer(Modifier.height(10.dp)); PinField(confirm, { confirm = it }, "Confirm PIN") }
             Spacer(Modifier.height(16.dp))
-            Button(onClick = { model.authenticate(pin, confirm); pin = ""; confirm = "" },
+            Button(colors=brandButtonColors(),onClick = { model.authenticate(pin, confirm); pin = ""; confirm = "" },
                 enabled = !model.busy && wait == 0L && pin.length == 6 && (model.configured || confirm.length == 6),
                 shape=RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp)) {
                 Text(if (wait > 0) "Retry in ${wait}s" else if (model.configured) "Unlock" else "Create PIN")
@@ -544,7 +563,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                         Box(Modifier.size(100.dp).clip(RoundedCornerShape(30.dp)).background(p.accentSoft),contentAlignment=Alignment.Center) { DiceFace(Modifier.size(55.dp)) }
                         Spacer(Modifier.height(22.dp));Text("Start saving",fontSize=28.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.height(10.dp));Text("Roll a unique amount and set it aside.",color=p.muted,textAlign=TextAlign.Center)
-                        Spacer(Modifier.height(20.dp));Button(onClick={create=true},shape=RoundedCornerShape(15.dp)){Text("Create challenge")}
+                        Spacer(Modifier.height(20.dp));Button(colors=brandButtonColors(),onClick={create=true},shape=RoundedCornerShape(15.dp)){Text("Create challenge")}
                     }
                 } else if(board) SavingsBoard(active,Modifier.weight(1f))
                 else {
@@ -579,7 +598,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                 Tab.CHALLENGES -> {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         Text("Your challenges",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                        Button(onClick={create=true},enabled=!model.busy,shape=RoundedCornerShape(14.dp)) { Symbol(Glyph.PLUS,p.onAccent,Modifier.size(18.dp));Spacer(Modifier.width(5.dp));Text("New") }
+                        Button(colors=brandButtonColors(),onClick={create=true},enabled=!model.busy,shape=RoundedCornerShape(14.dp)) { Symbol(Glyph.PLUS,BrandCharcoal,Modifier.size(18.dp));Spacer(Modifier.width(5.dp));Text("New") }
                     }
                     Spacer(Modifier.height(14.dp))
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=12.dp)) {
@@ -685,7 +704,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.6.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.6.1 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }
@@ -696,11 +715,11 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     if(create) CreateChallengeDialog(onDismiss={create=false},onCreate={c->model.mutate{it.add(c)};create=false;tab=Tab.HOME},busy=model.busy)
     if(strike && active?.current!=null) AlertDialog(onDismissRequest={strike=false},
         title={Text("Confirm deposit")},text={Text("Have you transferred ${money(active.amount(active.current))} to your savings account?")},
-        confirmButton={Button(onClick={model.strikeChallenge(active.id);strike=false},enabled=!model.busy){Text("Yes, strike")}},
+        confirmButton={Button(colors=brandButtonColors(),onClick={model.strikeChallenge(active.id);strike=false},enabled=!model.busy){Text("Yes, strike")}},
         dismissButton={TextButton(onClick={strike=false}){Text("Cancel")}})
     undo?.let{d->if(active!=null) AlertDialog(onDismissRequest={undo=null},title={Text("Undo ${money(active.amount(d.number))}?")},
         text={Text("This returns the number to the pool and changes only your app records, not your bank balance.")},
-        confirmButton={Button(onClick={model.mutate{it.update(active.undo(d.number))};undo=null},enabled=!model.busy){Text("Undo strike")}},
+        confirmButton={Button(colors=brandButtonColors(),onClick={model.mutate{it.update(active.undo(d.number))};undo=null},enabled=!model.busy){Text("Undo strike")}},
         dismissButton={TextButton(onClick={undo=null}){Text("Cancel")}})}
     deleteId?.let { id ->
         val c=model.state.challenges.firstOrNull{it.id==id}
@@ -719,7 +738,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
         var old by remember{mutableStateOf("")};var next by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
         AlertDialog(onDismissRequest={if(!model.busy)changePin=false},title={Text("Change PIN")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             PinField(old,{old=it},"Current PIN");PinField(next,{next=it},"New PIN");PinField(confirm,{confirm=it},"Confirm new PIN")
-        }},confirmButton={Button(onClick={model.changePin(old,next,confirm){changePin=false}},enabled=!model.busy && old.length==6 && next.length==6 && confirm.length==6){Text("Save PIN")}},
+        }},confirmButton={Button(colors=brandButtonColors(),onClick={model.changePin(old,next,confirm){changePin=false}},enabled=!model.busy && old.length==6 && next.length==6 && confirm.length==6){Text("Save PIN")}},
         dismissButton={TextButton(onClick={changePin=false},enabled=!model.busy){Text("Cancel")}})
     }
 }
@@ -738,16 +757,16 @@ private fun ProgressCard(c: Challenge, cardColor:Color, deleteEnabled:Boolean, o
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Total saved",color=Color(0xFFC7CEE4),modifier=Modifier.weight(1f),fontSize=14.sp)
-                Surface(color=Color(0xFF37415F),shape=RoundedCornerShape(9.dp)) { Text("$percent%",color=Color(0xFFDBD6FF),fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) }
+                Text("Total saved",color=BrandMutedOnDark,modifier=Modifier.weight(1f),fontSize=14.sp)
+                Surface(color=BrandLime,shape=RoundedCornerShape(9.dp)) { Text("$percent%",color=BrandCharcoal,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) }
             }
-            Spacer(Modifier.height(8.dp));Text(money(c.saved),fontSize=36.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=2)
-            Text("Goal ${money(c.target)}",color=Color(0xFFC7CEE4),fontSize=13.sp)
+            Spacer(Modifier.height(8.dp));Text(money(c.saved),fontSize=36.sp,fontWeight=FontWeight.Bold,color=BrandLime,maxLines=2)
+            Text("Goal ${money(c.target)}",color=BrandMutedOnDark,fontSize=13.sp)
             Spacer(Modifier.height(18.dp))
-            LinearProgressIndicator(progress={c.saved.toFloat()/c.target},modifier=Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(9.dp)),color=Color(0xFFB5A9FF),trackColor=Color(0xFF424C6B))
+            LinearProgressIndicator(progress={c.saved.toFloat()/c.target},modifier=Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(9.dp)),color=BrandLime,trackColor=BrandCardTrack)
             Spacer(Modifier.height(13.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.weight(1f)){Text("Deposits",fontSize=11.sp,color=Color(0xFFC7CEE4));Text("${c.deposits.size} / ${c.count}",fontWeight=FontWeight.SemiBold,color=Color.White)}
-                Column(Modifier.weight(1f)){Text("Remaining",fontSize=11.sp,color=Color(0xFFC7CEE4));Text(money(c.target-c.saved),fontWeight=FontWeight.SemiBold,color=Color.White)}
+                Column(Modifier.weight(1f)){Text("Deposits",fontSize=11.sp,color=BrandMutedOnDark);Text("${c.deposits.size} / ${c.count}",fontWeight=FontWeight.SemiBold,color=Color.White)}
+                Column(Modifier.weight(1f)){Text("Remaining",fontSize=11.sp,color=BrandMutedOnDark);Text(money(c.target-c.saved),fontWeight=FontWeight.SemiBold,color=Color.White)}
             }
         }
     }
@@ -773,7 +792,7 @@ private fun RollCard(c:Challenge,day:LocalDate,busy:Boolean,onRoll:()->Unit,onSt
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                    Surface(onClick=onRoll,enabled=canRoll,color=if(canRoll) p.accent else p.line,
+                    Surface(onClick=onRoll,enabled=canRoll,color=if(canRoll) BrandLime else p.line,
                         shape=RoundedCornerShape(24.dp),modifier=Modifier.size(96.dp).semantics{contentDescription=if(c.current==null)"Roll dice to generate amount" else "Roll dice again"}) {
                         Box(contentAlignment=Alignment.Center) {
                             DiceFace(Modifier.size(56.dp).graphicsLayer{rotationZ=angle.value},face=if(c.current==null)5 else (c.current-1)%6+1)
@@ -789,8 +808,8 @@ private fun RollCard(c:Challenge,day:LocalDate,busy:Boolean,onRoll:()->Unit,onSt
                 }
             }
             Spacer(Modifier.height(17.dp))
-            Button(onClick=onStrike,enabled=!busy && c.current!=null,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().height(50.dp)) {
-                Symbol(Glyph.CHECK,if(!busy && c.current!=null)p.onAccent else p.muted,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Strike · mark as saved")
+            Button(colors=brandButtonColors(),onClick=onStrike,enabled=!busy && c.current!=null,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().height(50.dp)) {
+                Symbol(Glyph.CHECK,if(!busy && c.current!=null)BrandCharcoal else p.muted,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Strike · mark as saved")
             }
             Spacer(Modifier.height(8.dp));Text("Strike after transferring the money.",color=p.muted,fontSize=12.sp,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth())
         }
@@ -872,7 +891,7 @@ private fun CreateChallengeDialog(onDismiss:()->Unit,onCreate:(Challenge)->Unit,
             OutlinedTextField(multiplier,{multiplier=it.filter(Char::isDigit).take(5)},label={Text("Multiplier (1–10000)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
             if(valid){val c=n!!.toLong();val f=m!!.toLong();Text("Goal ${money(c*(c+1)/2*f)}",color=p.accent,fontSize=23.sp,fontWeight=FontWeight.Bold);Text("Deposits: ${money(f)} to ${money(c*f)}",color=p.muted)}
         }
-    },confirmButton={Button(onClick={onCreate(Challenge(name=name.trim(),count=n!!,multiplier=m!!))},enabled=valid && !busy){Text("Create")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+    },confirmButton={Button(colors=brandButtonColors(),onClick={onCreate(Challenge(name=name.trim(),count=n!!,multiplier=m!!))},enabled=valid && !busy){Text("Create")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 
 @Composable
@@ -902,7 +921,7 @@ private fun FileDialogs(model:SavingsModel) {
                     if(backup) OutlinedTextField(confirmation,{confirmation=it.take(128)},label={Text("Confirm password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
                 }
             }
-        },confirmButton={Button(onClick={model.processDocument(password);password="";confirmation=""},enabled=valid && !model.busy){Text(if(restore)"Review backup" else "Save file")}},
+        },confirmButton={Button(colors=brandButtonColors(),onClick={model.processDocument(password);password="";confirmation=""},enabled=valid && !model.busy){Text(if(restore)"Review backup" else "Save file")}},
         dismissButton={TextButton(onClick={model.cancelDocument()}){Text("Cancel")}})
     }
     model.restoreCandidate?.let { candidate ->
@@ -910,7 +929,7 @@ private fun FileDialogs(model:SavingsModel) {
         val value=candidate.challenges.sumOf{it.saved}
         AlertDialog(onDismissRequest={model.cancelDocument()},title={Text("Restore savings?")},
             text={Text("Backup: ${candidate.challenges.size} challenges, $count recorded deposits, ${money(value)} saved. Restoring replaces all records currently in this app. Your PIN and theme are not changed.")},
-            confirmButton={Button(onClick=model::restoreConfirmed,enabled=!model.busy){Text("Replace records")}},
+            confirmButton={Button(colors=brandButtonColors(),onClick=model::restoreConfirmed,enabled=!model.busy){Text("Replace records")}},
             dismissButton={TextButton(onClick={model.cancelDocument()}){Text("Cancel")}})
     }
 }
@@ -920,7 +939,7 @@ private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boole
     val p=LocalPalette.current
     val index=challenges.indexOfFirst{it.id==active.id}.coerceAtLeast(0)
     val layers=(challenges.size-1).coerceIn(0,2)
-    val palette=listOf(Color(0xFF222A45),Color(0xFF37465E),Color(0xFF55456A),Color(0xFF355B61),Color(0xFF695044))
+    val palette=listOf(BrandCharcoal,Color(0xFF292C25),Color(0xFF24292A),Color(0xFF2D2C31),Color(0xFF34362B))
     fun tone(i:Int)=palette[i%palette.size]
     // Reset the pager only on a committed active challenge change, keeping challenge
     // IDs aligned with the visible card even when new challenges are appended.

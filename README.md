@@ -45,6 +45,11 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - A new adaptive launcher icon and matching in-app Save365 logo use a dice and rising savings mark.
 - The optional milestone metadata is backward-compatible with older encrypted backups. No Room schema changes, new permissions or network access.
 
+## v0.6.1
+- Adopted the selected abstract growth mark in charcoal and lime across the launcher, app branding, notification mark and UI.
+- Dark and light themes share the new identity, with high-contrast foregrounds on light surfaces and vivid lime primary actions.
+- No changes to deposit logic, stored records, lock settings or database schema.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 

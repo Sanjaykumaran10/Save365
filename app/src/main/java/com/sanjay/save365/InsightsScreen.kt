@@ -39,7 +39,7 @@ internal fun HomeInsightsShortcut(challenge: Challenge, today: LocalDate, enable
     val stats = rememberAnalytics(challenge, today)
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onOpen, enabled = enabled, shape = RoundedCornerShape(18.dp),
-        color = colors.surface, border = BorderStroke(1.dp, colors.outline)) {
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(colors.primaryContainer),
                 contentAlignment = Alignment.Center) {
@@ -62,7 +62,7 @@ internal fun InsightsScreen(challenge: Challenge?, today: LocalDate, onChooseCha
         Column(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Savings insights", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Create a challenge to see your savings calendar and analytics.", color = colors.onSurfaceVariant)
-            Button(onClick = onChooseChallenge) { Text("View challenges") }
+            Button(colors = brandButtonColors(), onClick = onChooseChallenge) { Text("View challenges") }
         }
         return
     }
@@ -140,7 +140,7 @@ private fun SavingsCalendar(
     val cells = remember(month) { calendarDays(month).chunked(7) }
     val daySummary = daily[selected] ?: DailySavings()
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline)) {
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text("Savings calendar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -222,7 +222,7 @@ private fun SavingsCalendar(
 private fun MonthlySummary(monthly: MonthlySavings) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline)) {
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(17.dp)) {
             Text("Monthly analytics", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(monthly.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
@@ -260,7 +260,7 @@ internal fun MonthlyTrend(months: List<MonthlySavings>) {
     val colors = MaterialTheme.colorScheme
     val maximum = months.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline)) {
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Text("Six-month trend", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             months.forEach { month ->
