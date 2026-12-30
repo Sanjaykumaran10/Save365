@@ -70,9 +70,9 @@ internal fun OverallDashboard(challenges: List<Challenge>, today: LocalDate, onC
         return
     }
     val zone = ZoneId.systemDefault()
-    val stats by produceState<OverallSavings?>(null, challenges, today, zone) {
-        value = null
-        value = withContext(Dispatchers.Default) { OverallSavings.from(challenges, today, zone) }
+    var stats by remember(challenges, today, zone) { mutableStateOf<OverallSavings?>(null) }
+    LaunchedEffect(challenges, today, zone) {
+        stats = withContext(Dispatchers.Default) { OverallSavings.from(challenges, today, zone) }
     }
     val overall = stats
     if (overall == null) {
