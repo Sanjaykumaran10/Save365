@@ -85,7 +85,7 @@ private val LightPalette=Palette(Color(0xFF6554D9),Color(0xFFEDEAFF),Color(0xFF2
 private val DarkPalette=Palette(Color(0xFFB5A8FF),Color(0xFF38304E),Color(0xFFF0F1FC),Color(0xFF13151D),Color(0xFF20232F),
     Color(0xFFB3BCD0),Color(0xFF3B4151),Color(0xFF252E49),Color(0xFF9BE8CE),Color(0xFF1C3E35),Color(0xFF241B47))
 private val LocalPalette=staticCompositionLocalOf{LightPalette}
-private fun money(n:Long)="₹"+NumberFormat.getIntegerInstance(Locale("en","IN")).format(n)
+internal fun money(n:Long)="₹"+NumberFormat.getIntegerInstance(Locale("en","IN")).format(n)
 private fun paletteColors(p:Palette,dark:Boolean)=if(dark) darkColorScheme(
     primary=p.accent,onPrimary=p.onAccent,primaryContainer=p.accentSoft,onPrimaryContainer=p.accent,
     background=p.base,onBackground=p.ink,surface=p.panel,onSurface=p.ink,onSurfaceVariant=p.muted,surfaceVariant=p.base,
@@ -348,9 +348,9 @@ class MainActivity : FragmentActivity() {
             .setNegativeButtonText("Use PIN").build())
     }
 }
-private enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT, TRASH }
+internal enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT, TRASH, INSIGHTS }
 @Composable
-private fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modifier.size(24.dp)) {
+internal fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modifier.size(24.dp)) {
     val p=LocalPalette.current
     val shade=tint?:p.ink
     Canvas(modifier) {
@@ -393,6 +393,9 @@ private fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modif
                 Glyph.PLUS -> { line(12f,5f,12f,19f); line(5f,12f,19f,12f) }
                 Glyph.UNDO -> { line(4f,9f,10f,3f); line(4f,9f,10f,15f); line(4f,9f,15f,9f); drawArc(shade,-90f,180f,false,Offset(8f,9f),Size(13f,11f),style=Stroke(pen)) }
                 Glyph.CHEVRON -> { line(9f,6f,15f,12f); line(15f,12f,9f,18f) }
+                Glyph.INSIGHTS -> {
+                    line(4f,20f,21f,20f);rect(5f,12f,3f,6f,1f);rect(11f,8f,3f,10f,1f);rect(17f,4f,3f,14f,1f)
+                }
                 Glyph.TRASH -> {
                     line(4f,6f,20f,6f);line(9f,6f,9f,3f);line(9f,3f,15f,3f);line(15f,3f,15f,6f)
                     rect(6f,6f,12f,15f,2f);line(10f,10f,10f,17f);line(14f,10f,14f,17f)
@@ -468,7 +471,7 @@ private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->U
     }
 }
 private enum class Tab(val label: String, val glyph: Glyph) {
-    HOME("Home",Glyph.HOME), CHALLENGES("Challenges",Glyph.STACK), HISTORY("History",Glyph.HISTORY), SETTINGS("Settings",Glyph.SETTINGS)
+    HOME("Home",Glyph.HOME), CHALLENGES("Challenges",Glyph.STACK), HISTORY("History",Glyph.HISTORY), INSIGHTS("Insights",Glyph.INSIGHTS), SETTINGS("Settings",Glyph.SETTINGS)
 }
 @Composable
 private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDocument:(DocumentKind)->Unit, enableReminder:(Boolean)->Unit, selectTime:()->Unit) {
@@ -539,6 +542,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                                 onInteraction={deckInteracting=it},onDelete={id->deleteId=id})
                         }
                         item { RollCard(active,today,model.busy || deckInteracting,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true}) }
+                        item { HomeInsightsShortcut(active,today,enabled=!model.busy && !deckInteracting,onOpen={tab=Tab.INSIGHTS}) }
                         item {
                             Surface(onClick={board=true},enabled=!model.busy && !deckInteracting,shape=RoundedCornerShape(18.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
                                 Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -597,6 +601,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                         }
                     }
                 }
+                Tab.INSIGHTS -> InsightsScreen(active,today,onChooseChallenge={tab=Tab.CHALLENGES},modifier=Modifier.weight(1f))
                 Tab.SETTINGS -> LazyColumn(verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=14.dp)) {
                     item {
                         Text("Appearance",fontSize=23.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(12.dp))
@@ -649,7 +654,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.4.1 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.5.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }

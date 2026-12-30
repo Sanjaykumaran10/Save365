@@ -32,6 +32,13 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - After deleting the front card, its next neighbour becomes active (or the preceding card if it was last). Deleting the final card returns to the empty Home screen. Make an encrypted backup first if needed.
 - Signed updates from v0.4.0 retain the same package and certificate.
 
+## v0.5.0
+- Home shows a current streak and a shortcut to the Insights tab. Insights follow the selected challenge.
+- Monthly savings calendar highlights deposit dates; selecting a date shows the saved amount and number of deposits. The calendar uses the phone’s local timezone.
+- Current and all-time longest streak count consecutive local dates with at least one deposit. A streak ending yesterday remains active until today ends.
+- Monthly totals, saving days, deposit count, rounded average per saving day, highest-saving day and a six-month trend are derived from recorded deposits. Undo and deletion are reflected automatically.
+- No database change, new permissions or network access. The signed update uses the same package and certificate as v0.4.1.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 
