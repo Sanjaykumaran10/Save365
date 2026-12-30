@@ -21,15 +21,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - run: gradle --no-daemon testDebugUnitTest lintPreview assemblePreview
       - uses: actions/upload-artifact@v4
         with:
-          name: Save365-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Save365-preview
+          path: app/build/outputs/apk/preview/app-preview.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Android-reports
           path: |
             app/build/reports/tests/
-            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-preview.html
