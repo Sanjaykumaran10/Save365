@@ -53,12 +53,14 @@ class VaultStore(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, cipherKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         return cipher.doFinal(bytes.copyOfRange(12, bytes.size))
     }
-    suspend fun load(): SavingsState = dao.load()?.let { decode(String(open(it.payload), Charsets.UTF_8)) }
+    suspend fun load(): SavingsState = dao.load()?.let { StateJson.decode(String(open(it.payload), Charsets.UTF_8)) }
         ?: SavingsState()
     suspend fun save(state: SavingsState) {
-        dao.save(VaultRow(payload = seal(encode(state).toByteArray(Charsets.UTF_8))))
+        dao.save(VaultRow(payload = seal(StateJson.encode(state).toByteArray(Charsets.UTF_8))))
     }
-    private fun encode(state: SavingsState): String = JSONObject().apply {
+}
+object StateJson {
+    fun encode(state: SavingsState): String = JSONObject().apply {
         put("selected", state.selected ?: JSONObject.NULL)
         put("challenges", JSONArray().apply { state.challenges.forEach { c ->
             put(JSONObject().apply {
@@ -70,15 +72,34 @@ class VaultStore(context: Context) {
             })
         } })
     }.toString()
-    private fun decode(raw: String): SavingsState {
+    fun decode(raw: String): SavingsState {
         val root = JSONObject(raw)
         val arr = root.getJSONArray("challenges")
-        return SavingsState(List(arr.length()) { i ->
+        require(arr.length() <= 500) { "Too many challenges." }
+        val state = SavingsState(List(arr.length()) { i ->
             val c = arr.getJSONObject(i)
             val deposits = c.getJSONArray("deposits")
+            require(deposits.length() <= 3650)
             Challenge(c.getString("id"), c.getString("name"), c.getInt("count"), c.getInt("multiplier"),
                 List(deposits.length()) { j -> deposits.getJSONObject(j).let { Deposit(it.getInt("number"), it.getLong("timestamp")) } },
                 if (c.isNull("current")) null else c.getInt("current"), c.getString("rollDay"), c.getInt("rerolls"))
         }, if (root.isNull("selected")) null else root.getString("selected"))
+        require(state.challenges.map { it.id }.toSet().size == state.challenges.size)
+        require(state.challenges.all { it.id.isNotBlank() && it.id.length <= 100 &&
+            it.deposits.all { d -> d.timestamp >= 0 } &&
+            (it.rollDay.isEmpty() || runCatching { java.time.LocalDate.parse(it.rollDay) }.isSuccess) })
+        require(state.selected == null || state.challenges.any { it.id == state.selected })
+        return state
+    }
+    fun csv(state:SavingsState):String = buildString {
+        append("challenge,number,multiplier,amount_rupees,saved_at_utc\r\n")
+        fun field(value:String):String {
+            val safe=if(value.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'"+value else value
+            return "\""+safe.replace("\"","\"\"")+"\""
+        }
+        state.challenges.forEach { c -> c.deposits.forEach { d ->
+            append(field(c.name));append(',');append(d.number);append(',');append(c.multiplier);append(',')
+            append(c.amount(d.number));append(',');append(java.time.Instant.ofEpochMilli(d.timestamp));append("\r\n")
+        } }
     }
 }

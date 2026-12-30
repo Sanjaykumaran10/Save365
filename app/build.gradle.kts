@@ -11,16 +11,16 @@ android {
         applicationId = "com.sanjay.save365"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-alpha"
+        versionCode = 3
+        versionName = "0.3.0-alpha"
         resValue("string", "app_name", "Save365")
     }
     buildTypes {
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview"
+            applicationIdSuffix = ".phase2"
             versionNameSuffix = "-preview"
-            resValue("string", "app_name", "Save365 Preview")
+            resValue("string", "app_name", "Save365 Phase 2")
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -47,5 +47,6 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
 }
