@@ -106,7 +106,7 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
             finally { busy = false }
         }
     }
-    fun setBiometrics(value: Boolean) {
+    fun updateBiometricPreference(value: Boolean) {
         if (locked || busy) return
         try { pins.useBiometrics = value; biometrics = value }
         catch (_: Exception) { error = "Could not save biometric preference." }
@@ -380,7 +380,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean) {
                                             Text("Biometric unlock")
                                             Text(if (biometricAvailable) "Use a strong enrolled biometric" else "Enroll biometrics in Android settings", color = Muted, fontSize = 12.sp)
                                         }
-                                        Switch(checked = model.biometrics, onCheckedChange = model::setBiometrics, enabled = !model.busy && biometricAvailable)
+                                        Switch(checked = model.biometrics, onCheckedChange = model::updateBiometricPreference, enabled = !model.busy && biometricAvailable)
                                     }
                                     HorizontalDivider()
                                     TextButton(onClick = { changePin = true }, enabled = !model.busy) { Text("Change PIN") }
