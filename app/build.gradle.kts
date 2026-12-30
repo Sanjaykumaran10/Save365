@@ -11,8 +11,8 @@ android {
         applicationId = "com.sanjay.save365.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.6.0"
         resValue("string", "app_name", "Save365")
     }
     buildTypes {
@@ -48,4 +48,5 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

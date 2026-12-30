@@ -13,7 +13,8 @@ data class Challenge(
     val deposits: List<Deposit> = emptyList(),
     val current: Int? = null,
     val rollDay: String = "",
-    val rerolls: Int = 0
+    val rerolls: Int = 0,
+    val celebratedMilestones: Set<Milestone> = emptySet()
 ) {
     init {
         require(name.isNotBlank() && name.length <= 60)

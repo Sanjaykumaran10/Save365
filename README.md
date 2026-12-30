@@ -39,6 +39,12 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Monthly totals, saving days, deposit count, rounded average per saving day, highest-saving day and a six-month trend are derived from recorded deposits. Undo and deletion are reflected automatically.
 - No database change, new permissions or network access. The signed update uses the same package and certificate as v0.4.1.
 
+## v0.6.0
+- Overall dashboard combines total savings, goals, remaining amounts, completed challenges, monthly activity and the consecutive-day streak across all challenges; selecting a challenge opens its own insights.
+- Milestones celebrate the first deposit and 25%, 50%, 75% and 100% of a challenge goal. New celebrations only appear after a deposit is durably saved, and earned awards are recorded in the existing encrypted payload to avoid replay after undo.
+- A new adaptive launcher icon and matching in-app Save365 logo use a dice and rising savings mark.
+- The optional milestone metadata is backward-compatible with older encrypted backups. No Room schema changes, new permissions or network access.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 

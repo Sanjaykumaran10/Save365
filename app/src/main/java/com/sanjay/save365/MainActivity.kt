@@ -21,6 +21,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
@@ -108,6 +110,8 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     var pendingDocument by mutableStateOf<PendingDocument?>(null);private set
     var restoreCandidate by mutableStateOf<SavingsState?>(null);private set
     var notice by mutableStateOf("");private set
+    var celebration by mutableStateOf<MilestoneCelebration?>(null);private set
+    fun dismissCelebration(){celebration=null}
     fun clearNotice(){notice=""}
     fun updateDark(value:Boolean){if(!locked){prefs.darkTheme=value;darkTheme=value}}
     fun updateReminder(value:Boolean) {
@@ -199,7 +203,7 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     var error by mutableStateOf(""); private set
     var biometrics by mutableStateOf(pins.useBiometrics); private set
     private var lockGeneration = 0
-    fun lock() { lockGeneration++; locked = true; error = ""; notice = ""; restoreCandidate = null; pendingDocument=null }
+    fun lock() { lockGeneration++; locked = true; error = ""; notice = ""; celebration=null; restoreCandidate = null; pendingDocument=null }
     fun cooldown() = pins.waitSeconds()
     fun clearError() { error = "" }
     private suspend fun loadData(): Boolean {
@@ -262,7 +266,18 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
             finally { busy = false }
         }
     }
-    fun mutate(transform: (SavingsState)->SavingsState) {
+    fun strikeChallenge(id:String) {
+        if(locked || busy || !loaded)return
+        val challenge=state.challenges.firstOrNull{it.id==id}?:return
+        val result=challenge.strikeWithMilestones(System.currentTimeMillis())
+        if(result.challenge==challenge)return
+        val generation=lockGeneration
+        mutate(onCommitted={
+            if(!locked && generation==lockGeneration && result.newMilestones.isNotEmpty())
+                celebration=MilestoneCelebration(result.challenge.name,result.challenge.saved,result.newMilestones)
+        }){it.update(result.challenge)}
+    }
+    fun mutate(onCommitted:(()->Unit)?=null,transform: (SavingsState)->SavingsState) {
         if (locked || busy || !loaded) return
         val next = try { transform(state) } catch (_: IllegalArgumentException) { error = "Invalid challenge details."; return }
         if (next == state) return
@@ -272,6 +287,7 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) { store.save(next) }
                 state = next
+                onCommitted?.invoke()
             } catch (_: Exception) { error = "Could not save the change. Please try again." }
             finally { busy = false }
         }
@@ -348,7 +364,7 @@ class MainActivity : FragmentActivity() {
             .setNegativeButtonText("Use PIN").build())
     }
 }
-internal enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT, TRASH, INSIGHTS }
+internal enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT, TRASH, INSIGHTS, TROPHY }
 @Composable
 internal fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modifier.size(24.dp)) {
     val p=LocalPalette.current
@@ -393,6 +409,13 @@ internal fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modi
                 Glyph.PLUS -> { line(12f,5f,12f,19f); line(5f,12f,19f,12f) }
                 Glyph.UNDO -> { line(4f,9f,10f,3f); line(4f,9f,10f,15f); line(4f,9f,15f,9f); drawArc(shade,-90f,180f,false,Offset(8f,9f),Size(13f,11f),style=Stroke(pen)) }
                 Glyph.CHEVRON -> { line(9f,6f,15f,12f); line(15f,12f,9f,18f) }
+                Glyph.TROPHY -> {
+                    val cup=Path().apply{moveTo(7f,3f);lineTo(17f,3f);lineTo(17f,10f);quadraticBezierTo(17f,15f,12f,15f);quadraticBezierTo(7f,15f,7f,10f);close()}
+                    drawPath(cup,shade,style=Stroke(pen))
+                    line(7f,5f,3f,5f);line(3f,5f,3f,8f);drawArc(shade,90f,-90f,false,Offset(3f,5f),Size(8f,7f),style=Stroke(pen))
+                    line(17f,5f,21f,5f);line(21f,5f,21f,8f);drawArc(shade,0f,90f,false,Offset(13f,5f),Size(8f,7f),style=Stroke(pen))
+                    line(12f,15f,12f,20f);line(7f,21f,17f,21f)
+                }
                 Glyph.INSIGHTS -> {
                     line(4f,20f,21f,20f);rect(5f,12f,3f,6f,1f);rect(11f,8f,3f,10f,1f);rect(17f,4f,3f,14f,1f)
                 }
@@ -441,9 +464,7 @@ private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->U
     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(p.accent), contentAlignment=Alignment.Center) {
-                Symbol(Glyph.LOCK,p.onAccent,Modifier.size(34.dp))
-            }
+            Image(painterResource(R.drawable.ic_save),contentDescription="Save365 logo",modifier=Modifier.size(84.dp))
             Spacer(Modifier.height(22.dp))
             Text("Save365", fontSize = 34.sp, fontWeight = FontWeight.Bold, color=p.ink)
             Spacer(Modifier.height(6.dp))
@@ -484,6 +505,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     var deleteId by remember { mutableStateOf<String?>(null) }
     var changePin by remember { mutableStateOf(false) }
     var deckInteracting by remember { mutableStateOf(false) }
+    var overallInsights by remember { mutableStateOf(true) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); delay(30000) } }
     val active=model.state.active
@@ -509,9 +531,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     Text("Savings board",fontSize=21.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                 } else {
                     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.weight(1f)) {
-                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(p.accent),contentAlignment=Alignment.Center) {
-                            DiceFace(Modifier.size(19.dp),face=5)
-                        }
+                        Image(painterResource(R.drawable.ic_save),contentDescription=null,modifier=Modifier.size(38.dp))
                         Spacer(Modifier.width(10.dp)); Text("Save365",fontSize=25.sp,fontWeight=FontWeight.Bold,color=p.ink)
                     }
                 }
@@ -542,7 +562,8 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                                 onInteraction={deckInteracting=it},onDelete={id->deleteId=id})
                         }
                         item { RollCard(active,today,model.busy || deckInteracting,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true}) }
-                        item { HomeInsightsShortcut(active,today,enabled=!model.busy && !deckInteracting,onOpen={tab=Tab.INSIGHTS}) }
+                        item { HomeOverallShortcut(model.state.challenges.size,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=true;tab=Tab.INSIGHTS}) }
+                        item { HomeInsightsShortcut(active,today,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=false;tab=Tab.INSIGHTS}) }
                         item {
                             Surface(onClick={board=true},enabled=!model.busy && !deckInteracting,shape=RoundedCornerShape(18.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
                                 Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -601,7 +622,17 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                         }
                     }
                 }
-                Tab.INSIGHTS -> InsightsScreen(active,today,onChooseChallenge={tab=Tab.CHALLENGES},modifier=Modifier.weight(1f))
+                Tab.INSIGHTS -> Column(Modifier.weight(1f).fillMaxWidth()) {
+                    InsightsScopeControl(overallInsights){overallInsights=it}
+                    Spacer(Modifier.height(12.dp))
+                    if(overallInsights) OverallDashboard(model.state.challenges,today,
+                        onChooseChallenge={id->if(!model.busy){
+                            if(active?.id==id)overallInsights=false
+                            else model.mutate(onCommitted={overallInsights=false}){it.copy(selected=id)}
+                        }},
+                        onCreateChallenge={create=true},modifier=Modifier.weight(1f))
+                    else InsightsScreen(active,today,onChooseChallenge={tab=Tab.CHALLENGES},modifier=Modifier.weight(1f))
+                }
                 Tab.SETTINGS -> LazyColumn(verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=14.dp)) {
                     item {
                         Text("Appearance",fontSize=23.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(12.dp))
@@ -654,17 +685,18 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.5.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.6.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }
             }
         }
     }
+    model.celebration?.let { MilestoneDialog(it,model::dismissCelebration) }
     if(create) CreateChallengeDialog(onDismiss={create=false},onCreate={c->model.mutate{it.add(c)};create=false;tab=Tab.HOME},busy=model.busy)
     if(strike && active?.current!=null) AlertDialog(onDismissRequest={strike=false},
         title={Text("Confirm deposit")},text={Text("Have you transferred ${money(active.amount(active.current))} to your savings account?")},
-        confirmButton={Button(onClick={model.mutate{it.update(active.strike(System.currentTimeMillis()))};strike=false},enabled=!model.busy){Text("Yes, strike")}},
+        confirmButton={Button(onClick={model.strikeChallenge(active.id);strike=false},enabled=!model.busy){Text("Yes, strike")}},
         dismissButton={TextButton(onClick={strike=false}){Text("Cancel")}})
     undo?.let{d->if(active!=null) AlertDialog(onDismissRequest={undo=null},title={Text("Undo ${money(active.amount(d.number))}?")},
         text={Text("This returns the number to the pool and changes only your app records, not your bank balance.")},

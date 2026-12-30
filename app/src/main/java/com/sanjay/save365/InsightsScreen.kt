@@ -122,6 +122,7 @@ internal fun InsightsScreen(challenge: Challenge?, today: LocalDate, onChooseCha
                 next = { requestedMonth = month.plusMonths(1) },
                 selectDay = { requestedDay = it })
         }
+        item { MilestoneCollection(challenge) }
         item { MonthlySummary(monthly) }
         item { MonthlyTrend(trend) }
     }
@@ -255,7 +256,7 @@ private fun InsightMetric(label: String, value: String, modifier: Modifier = Mod
 }
 
 @Composable
-private fun MonthlyTrend(months: List<MonthlySavings>) {
+internal fun MonthlyTrend(months: List<MonthlySavings>) {
     val colors = MaterialTheme.colorScheme
     val maximum = months.maxOfOrNull { it.total }?.coerceAtLeast(1L) ?: 1L
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surface,

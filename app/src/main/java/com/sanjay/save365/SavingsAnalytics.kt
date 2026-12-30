@@ -46,14 +46,17 @@ data class SavingsAnalytics(
         // A calendar day follows the phone's current local timezone. Several
         // deposits on one day count once towards a streak.
         fun from(challenge: Challenge, today: LocalDate, zone: ZoneId): SavingsAnalytics {
+            return from(listOf(challenge), today, zone)
+        }
+        fun from(challenges: List<Challenge>, today: LocalDate, zone: ZoneId): SavingsAnalytics {
             val days = sortedMapOf<LocalDate, DailySavings>()
-            challenge.deposits.forEach { deposit ->
+            challenges.forEach { challenge -> challenge.deposits.forEach { deposit ->
                 val date = Instant.ofEpochMilli(deposit.timestamp).atZone(zone).toLocalDate()
                 if (!date.isAfter(today)) {
                     val prior = days[date] ?: DailySavings()
                     days[date] = DailySavings(prior.total + challenge.amount(deposit.number), prior.deposits + 1)
                 }
-            }
+            } }
             var run = 0
             var best = 0
             var last: LocalDate? = null
