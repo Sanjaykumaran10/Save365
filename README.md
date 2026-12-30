@@ -50,6 +50,11 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Dark and light themes share the new identity, with high-contrast foregrounds on light surfaces and vivid lime primary actions.
 - No changes to deposit logic, stored records, lock settings or database schema.
 
+## v0.6.2
+- Settings → Privacy & security → Allow screenshots & recording. Off by default and persisted locally.
+- The Android secure window is cleared only when capture is enabled, the app is unlocked and the activity is in the foreground. Lock, backgrounding, PIN changes and password dialogs remain protected. Recent-task screenshots are suppressed independently on Android 13+.
+- Capture availability is still subject to device/OS policy. Existing data and PIN remain unchanged.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 

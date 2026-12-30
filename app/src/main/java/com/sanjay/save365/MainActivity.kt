@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
@@ -123,6 +125,7 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     private val pins = PinLock(application)
     private val prefs = AppPreferences(application)
     var darkTheme by mutableStateOf(prefs.darkTheme);private set
+    var allowScreenCapture by mutableStateOf(prefs.allowScreenCapture);private set
     var reminderEnabled by mutableStateOf(prefs.reminderEnabled);private set
     var reminderHour by mutableIntStateOf(prefs.reminderHour);private set
     var reminderMinute by mutableIntStateOf(prefs.reminderMinute);private set
@@ -133,6 +136,9 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     fun dismissCelebration(){celebration=null}
     fun clearNotice(){notice=""}
     fun updateDark(value:Boolean){if(!locked){prefs.darkTheme=value;darkTheme=value}}
+    fun updateScreenCapture(value:Boolean){
+        if(!locked && !busy){prefs.allowScreenCapture=value;allowScreenCapture=value}
+    }
     fun updateReminder(value:Boolean) {
         if(value && !ReminderSchedule.canNotify(getApplication())) {
             error="Allow notifications in Android settings to enable reminders.";return
@@ -314,6 +320,12 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
 }
 class MainActivity : FragmentActivity() {
     private val model: SavingsModel by viewModels()
+    private var foreground=false
+    private fun updateScreenProtection(locked:Boolean=model.locked, allowed:Boolean=model.allowScreenCapture) {
+        if(shouldProtectScreen(locked,allowed,foreground))
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
     private val backupPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){model.receiveDocument(DocumentKind.BACKUP,it)}
     private val restorePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){model.receiveDocument(DocumentKind.RESTORE,it)}
     private val csvPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){model.receiveDocument(DocumentKind.CSV,it)}
@@ -336,15 +348,23 @@ class MainActivity : FragmentActivity() {
         else model.updateReminder(enabled)
     }
     private fun selectTime() {
-        TimePickerDialog(this,if(model.darkTheme)R.style.Save365TimePickerDark else R.style.Save365TimePickerLight,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true).show()
+        val dialog=TimePickerDialog(this,if(model.darkTheme)R.style.Save365TimePickerDark else R.style.Save365TimePickerLight,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true)
+        if(shouldProtectScreen(model.locked,model.allowScreenCapture,foreground))
+            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Keep recent-task thumbnails private independently of foreground screenshots.
+        if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false)
         setContent {
             val dark=model.darkTheme
+            val locked=model.locked
+            val allowCapture=model.allowScreenCapture
             val p=if(dark)DarkPalette else LightPalette
             SideEffect {
+                updateScreenProtection(locked,allowCapture)
                 WindowCompat.getInsetsController(window,window.decorView).apply {
                     isAppearanceLightStatusBars=!dark;isAppearanceLightNavigationBars=!dark
                 }
@@ -364,7 +384,19 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+    override fun onResume() {
+        super.onResume()
+        foreground=true
+        updateScreenProtection()
+    }
+    override fun onPause() {
+        foreground=false
+        // Reapply protection synchronously before leaving the foreground.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        super.onPause()
+    }
     override fun onStop() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         model.lock()
         super.onStop()
     }
@@ -697,6 +729,18 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                                     Column(Modifier.weight(1f)) { Text("Biometric unlock",fontWeight=FontWeight.SemiBold);Text(if(biometricAvailable)"Use your enrolled biometric" else "Enroll biometrics in Android settings",color=p.muted,fontSize=12.sp) }
                                     Switch(checked=model.biometrics,onCheckedChange=model::updateBiometricPreference,enabled=!model.busy && biometricAvailable)
                                 }
+                                HorizontalDivider(color=p.line)
+                                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text("Allow screenshots & recording",fontWeight=FontWeight.SemiBold)
+                                        Text(if(model.allowScreenCapture)
+                                            "Capture allowed while unlocked. Your savings may be visible in recordings."
+                                            else "Screenshots and screen recording are blocked.",color=p.muted,fontSize=12.sp)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Switch(checked=model.allowScreenCapture,onCheckedChange=model::updateScreenCapture,enabled=!model.busy,
+                                        modifier=Modifier.semantics{contentDescription="Allow screenshots and screen recording"})
+                                }
                                 HorizontalDivider(color=p.line);TextButton(onClick={changePin=true},enabled=!model.busy){Text("Change PIN")}
                                 HorizontalDivider(color=p.line);TextButton(onClick={model.lock()}){Text("Lock now")}
                             }
@@ -704,7 +748,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.6.1 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.6.2 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }
@@ -736,7 +780,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     }
     if(changePin) {
         var old by remember{mutableStateOf("")};var next by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
-        AlertDialog(onDismissRequest={if(!model.busy)changePin=false},title={Text("Change PIN")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        AlertDialog(onDismissRequest={if(!model.busy)changePin=false},properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),title={Text("Change PIN")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             PinField(old,{old=it},"Current PIN");PinField(next,{next=it},"New PIN");PinField(confirm,{confirm=it},"Confirm new PIN")
         }},confirmButton={Button(colors=brandButtonColors(),onClick={model.changePin(old,next,confirm){changePin=false}},enabled=!model.busy && old.length==6 && next.length==6 && confirm.length==6){Text("Save PIN")}},
         dismissButton={TextButton(onClick={changePin=false},enabled=!model.busy){Text("Cancel")}})
@@ -904,7 +948,7 @@ private fun FileDialogs(model:SavingsModel) {
         val restore=doc.kind==DocumentKind.RESTORE
         val secure=backup||restore
         val valid=!secure || (password.length in 8..128 && (!backup||password==confirmation))
-        AlertDialog(onDismissRequest={model.cancelDocument()},title={Text(when(doc.kind){
+        AlertDialog(onDismissRequest={model.cancelDocument()},properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),title={Text(when(doc.kind){
             DocumentKind.BACKUP->"Encrypt your backup"
             DocumentKind.RESTORE->"Unlock backup"
             DocumentKind.CSV->"Export CSV?"

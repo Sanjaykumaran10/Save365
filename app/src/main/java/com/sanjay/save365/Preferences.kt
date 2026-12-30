@@ -25,6 +25,9 @@ class AppPreferences(context: Context) {
     var darkTheme: Boolean
         get()=prefs.getBoolean("darkTheme",false)
         set(value){prefs.edit().putBoolean("darkTheme",value).apply()}
+    var allowScreenCapture:Boolean
+        get()=prefs.getBoolean("allowScreenCapture",false)
+        set(value){prefs.edit().putBoolean("allowScreenCapture",value).apply()}
     var reminderEnabled:Boolean
         get()=prefs.getBoolean("reminderEnabled",false)
         set(value){prefs.edit().putBoolean("reminderEnabled",value).apply()}
