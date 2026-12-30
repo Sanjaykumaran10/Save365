@@ -27,6 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -295,7 +301,7 @@ class MainActivity : FragmentActivity() {
         else model.updateReminder(enabled)
     }
     private fun selectTime() {
-        TimePickerDialog(this,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true).show()
+        TimePickerDialog(this,if(model.darkTheme)android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true).show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -342,7 +348,7 @@ class MainActivity : FragmentActivity() {
             .setNegativeButtonText("Use PIN").build())
     }
 }
-private enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON }
+private enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT }
 @Composable
 private fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modifier.size(24.dp)) {
     val p=LocalPalette.current
@@ -372,6 +378,15 @@ private fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modif
                     }
                 }
                 Glyph.LOCK -> { rect(5f,10f,14f,11f,2.5f); drawArc(shade,180f,180f,false,Offset(8f,3f),Size(8f,10f),style=Stroke(pen)); drawCircle(shade,1.6f,Offset(12f,15.5f)) }
+                Glyph.FINGERPRINT -> {
+                    val ridge=Stroke(1.55f,cap=StrokeCap.Round)
+                    fun trace(block:Path.()->Unit){drawPath(Path().apply(block),shade,style=ridge)}
+                    trace { moveTo(3.4f,11.3f);cubicTo(2.5f,4.3f,8.4f,1.6f,12f,1.9f);cubicTo(18f,1.6f,22.2f,6.3f,20.7f,13.7f) }
+                    trace { moveTo(6.4f,16.5f);cubicTo(7.8f,13.5f,4.9f,10.3f,7.5f,6.5f);cubicTo(10f,3.1f,16.7f,4.2f,17.5f,9.9f);cubicTo(18.1f,13.4f,17.1f,17.2f,15.5f,20.9f) }
+                    trace { moveTo(9.5f,20.7f);cubicTo(12.5f,16.4f,9.4f,12.9f,10.3f,9.3f);cubicTo(10.9f,7.1f,14.1f,7.1f,14.5f,10.1f);cubicTo(15f,13.6f,13.7f,18.2f,12.3f,22f) }
+                    trace { moveTo(3.8f,14.4f);cubicTo(4.3f,16.1f,4.6f,17.6f,4f,19.1f) }
+                    trace { moveTo(20.1f,16.5f);cubicTo(19.7f,18.3f,19.3f,19.6f,18.6f,21f) }
+                }
                 Glyph.GRID -> { for (r in 0..1) for(c in 0..1) rect(4f+c*9f,4f+r*9f,7f,7f,1.5f) }
                 Glyph.CHECK -> { line(5f,12f,10f,17f); line(10f,17f,19f,7f) }
                 Glyph.BACK -> { line(18f,12f,5f,12f); line(5f,12f,11f,6f); line(5f,12f,11f,18f) }
@@ -435,7 +450,14 @@ private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->U
                 shape=RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp)) {
                 Text(if (wait > 0) "Retry in ${wait}s" else if (model.configured) "Unlock" else "Create PIN")
             }
-            if (model.configured && model.biometrics && available) TextButton(onClick=biometric,enabled=!model.busy) { Text("Use biometrics") }
+            if (model.configured && model.biometrics && available) {
+                Spacer(Modifier.height(16.dp))
+                FilledTonalIconButton(onClick=biometric,enabled=!model.busy,
+                    modifier=Modifier.size(58.dp).semantics{contentDescription="Unlock with fingerprint"},
+                    colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=p.accentSoft,contentColor=p.accent)){
+                    Symbol(Glyph.FINGERPRINT,p.accent,Modifier.size(34.dp))
+                }
+            }
             if (model.error.isNotBlank()) Text(model.error, color = MaterialTheme.colorScheme.error)
             if (!model.configured) { Spacer(Modifier.height(16.dp)); Text("Your PIN and savings stay on this device. Keep your PIN safe.",color=p.muted,textAlign=TextAlign.Center,fontSize=12.sp) }
         }
@@ -453,9 +475,11 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     var strike by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<Deposit?>(null) }
     var changePin by remember { mutableStateOf(false) }
+    var deckInteracting by remember { mutableStateOf(false) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); delay(30000) } }
     val active=model.state.active
+    LaunchedEffect(tab,board){if(tab!=Tab.HOME || board)deckInteracting=false}
     val snackbar=remember { SnackbarHostState() }
     LaunchedEffect(model.error) { if(model.error.isNotBlank()) { snackbar.showSnackbar(model.error); model.clearError() } }
     LaunchedEffect(model.notice) { if(model.notice.isNotBlank()) { snackbar.showSnackbar(model.notice); model.clearNotice() } }
@@ -499,21 +523,26 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=14.dp)) {
                         item {
                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                Text(active.name,fontSize=21.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
-                                TextButton(onClick={tab=Tab.CHALLENGES}) { Text("Switch");Spacer(Modifier.width(2.dp));Symbol(Glyph.CHEVRON,p.accent,Modifier.size(16.dp)) }
+                                Text("Your challenges",fontSize=21.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                                TextButton(onClick={create=true},enabled=!model.busy && !deckInteracting) {
+                                    Symbol(Glyph.PLUS,p.accent,Modifier.size(19.dp));Spacer(Modifier.width(4.dp));Text("New")
+                                }
                             }
-                            Spacer(Modifier.height(8.dp));ProgressCard(active)
+                            Spacer(Modifier.height(6.dp))
+                            ChallengeDeck(challenges=model.state.challenges,active=active,busy=model.busy,
+                                onSelect={id->model.mutate{it.copy(selected=id)}},
+                                onInteraction={deckInteracting=it})
                         }
-                        item { RollCard(active,today,model.busy,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true}) }
+                        item { RollCard(active,today,model.busy || deckInteracting,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true}) }
                         item {
-                            Surface(onClick={board=true},shape=RoundedCornerShape(18.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
+                            Surface(onClick={board=true},enabled=!model.busy && !deckInteracting,shape=RoundedCornerShape(18.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
                                 Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically) {
                                     Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(p.accentSoft),contentAlignment=Alignment.Center) { Symbol(Glyph.GRID,p.accent,Modifier.size(22.dp)) }
                                     Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text("Savings board",fontWeight=FontWeight.SemiBold);Text("${active.remaining} amounts available",color=p.muted,fontSize=12.sp)}
                                     Symbol(Glyph.CHEVRON,p.muted,Modifier.size(20.dp))
                                 }
                             }
-                            if(active.deposits.isNotEmpty()) TextButton(onClick={undo=active.deposits.last()},enabled=!model.busy){Symbol(Glyph.UNDO,p.accent,Modifier.size(19.dp));Spacer(Modifier.width(6.dp));Text("Undo last strike")}
+                            if(active.deposits.isNotEmpty()) TextButton(onClick={undo=active.deposits.last()},enabled=!model.busy && !deckInteracting){Symbol(Glyph.UNDO,p.accent,Modifier.size(19.dp));Spacer(Modifier.width(6.dp));Text("Undo last strike")}
                         }
                     }
                 }
@@ -611,7 +640,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.3.0-alpha · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.4.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }
@@ -636,11 +665,13 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     }
 }
 @Composable
-private fun ProgressCard(c: Challenge) {
+private fun ProgressCard(c: Challenge, cardColor:Color) {
     val p=LocalPalette.current
     val percent=(c.saved.toDouble()/c.target*100).toInt()
-    Surface(shape=RoundedCornerShape(24.dp),color=p.card,contentColor=Color.White) {
+    Surface(shape=RoundedCornerShape(24.dp),color=cardColor,contentColor=Color.White) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(c.name,fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Total saved",color=Color(0xFFC7CEE4),modifier=Modifier.weight(1f),fontSize=14.sp)
                 Surface(color=Color(0xFF37415F),shape=RoundedCornerShape(9.dp)) { Text("$percent%",color=Color(0xFFDBD6FF),fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(horizontal=10.dp,vertical=5.dp)) }
@@ -816,5 +847,90 @@ private fun FileDialogs(model:SavingsModel) {
             text={Text("Backup: ${candidate.challenges.size} challenges, $count recorded deposits, ${money(value)} saved. Restoring replaces all records currently in this app. Your PIN and theme are not changed.")},
             confirmButton={Button(onClick=model::restoreConfirmed,enabled=!model.busy){Text("Replace records")}},
             dismissButton={TextButton(onClick={model.cancelDocument()}){Text("Cancel")}})
+    }
+}
+
+@Composable
+private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boolean,onSelect:(String)->Unit,onInteraction:(Boolean)->Unit) {
+    val p=LocalPalette.current
+    val index=challenges.indexOfFirst{it.id==active.id}.coerceAtLeast(0)
+    val layers=(challenges.size-1).coerceIn(0,2)
+    val palette=listOf(Color(0xFF222A45),Color(0xFF37465E),Color(0xFF55456A),Color(0xFF355B61),Color(0xFF695044))
+    fun tone(i:Int)=palette[i%palette.size]
+    // Reset the pager only on a committed active challenge change, keeping challenge
+    // IDs aligned with the visible card even when new challenges are appended.
+    key(active.id) {
+        val pager=rememberPagerState(initialPage=index){challenges.size}
+        val scope=rememberCoroutineScope()
+        val currentSelect by rememberUpdatedState(onSelect)
+        val currentInteraction by rememberUpdatedState(onInteraction)
+        val currentChallenges by rememberUpdatedState(challenges)
+        val currentBusy by rememberUpdatedState(busy)
+        DisposableEffect(pager){onDispose{currentInteraction(false)}}
+        LaunchedEffect(pager,index) {
+            snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { page ->
+                if(page!=index && !currentBusy)currentChallenges.getOrNull(page)?.let { currentSelect(it.id) }
+            }
+        }
+        LaunchedEffect(pager,index) {
+            snapshotFlow{pager.isScrollInProgress || pager.settledPage!=index}
+                .distinctUntilChanged().collect{currentInteraction(it)}
+        }
+        // If persisting a switch fails, the original challenge remains selected.
+        LaunchedEffect(busy) {
+            if(!busy && !pager.isScrollInProgress && pager.settledPage!=index)pager.scrollToPage(index)
+        }
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().padding(bottom=(layers*12).dp)) {
+                // Up to two recessed cards peek beneath the active card. All other
+                // challenges are reachable by swiping left or right.
+                for(layer in layers downTo 1) {
+                    val behind=(index+layer)%challenges.size
+                    Box(Modifier.matchParentSize().padding(horizontal=(layer*12).dp)
+                        .offset(y=(layer*12).dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(tone(behind).copy(alpha=if(layer==1).79f else .48f))
+                        .clickable(enabled=!busy && challenges.size>1){
+                            scope.launch{pager.animateScrollToPage(behind)}
+                        }.semantics{contentDescription="Switch to ${challenges[behind].name}"})
+                }
+                HorizontalPager(state=pager,key={challenges[it].id},pageSpacing=8.dp,
+                    userScrollEnabled=!busy && challenges.size>1,modifier=Modifier.fillMaxWidth()) { page ->
+                    val offset=(pager.currentPage-page)+pager.currentPageOffsetFraction
+                    Box(Modifier.fillMaxWidth().graphicsLayer {
+                        val magnitude=kotlin.math.abs(offset).coerceIn(0f,1f)
+                        rotationY=(offset*16f).coerceIn(-18f,18f)
+                        cameraDistance=18f*density
+                        scaleX=1f-magnitude*.055f
+                        scaleY=1f-magnitude*.035f
+                        alpha=1f-magnitude*.16f
+                    }) {
+                        ProgressCard(challenges[page],tone(page))
+                    }
+                }
+            }
+            if(challenges.size>1) {
+                Row(Modifier.fillMaxWidth().padding(top=5.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.SpaceBetween) {
+                    IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage-1).coerceAtLeast(0))}},
+                        enabled=!busy && !pager.isScrollInProgress && pager.currentPage>0,
+                        modifier=Modifier.semantics{contentDescription="Previous challenge"}){Symbol(Glyph.BACK,p.accent,Modifier.size(21.dp))}
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                            // A compact window of dots for large challenge collections.
+                            val dotStart=(pager.currentPage-2).coerceAtLeast(0).coerceAtMost((challenges.size-5).coerceAtLeast(0))
+                            val dotEnd=(dotStart+5).coerceAtMost(challenges.size)
+                            for(dot in dotStart until dotEnd)Box(Modifier.width(if(dot==pager.currentPage)18.dp else 6.dp).height(6.dp)
+                                .clip(CircleShape).background(if(dot==pager.currentPage)p.accent else p.line))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("${pager.currentPage+1} of ${challenges.size} · Swipe to switch",fontSize=11.sp,color=p.muted)
+                    }
+                    IconButton(onClick={scope.launch{pager.animateScrollToPage((pager.currentPage+1).coerceAtMost(challenges.lastIndex))}},
+                        enabled=!busy && !pager.isScrollInProgress && pager.currentPage<challenges.lastIndex,
+                        modifier=Modifier.semantics{contentDescription="Next challenge"}){Symbol(Glyph.CHEVRON,p.accent,Modifier.size(21.dp))}
+                }
+            }
+        }
     }
 }

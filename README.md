@@ -17,15 +17,21 @@ Native Android savings challenge tracker. Generate a unique random deposit, tran
 ## Build and test
 Open the project in Android Studio with JDK 17, Android SDK 35, and Gradle 8.9. The project does not yet ship a wrapper; choose a local Gradle 8.9 installation in Android Studio, or run:
 ```sh
-gradle testDebugUnitTest lintPreview assemblePreview
+gradle testDebugUnitTest lintRelease assembleRelease
 ```
-GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs unit tests and lint, and uploads the optimized preview APK. Download it from a **successful** Actions run. Preview APKs use a CI debug signing key and are for testing, not stable release distribution.
+GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs unit tests and lint, and uploads the optimized unsigned release APK. Download it from a **successful** Actions run. CI publishes an unsigned APK; the distributable APK is signed separately with the private permanent release key. Never install the unsigned artifact. The key and password are never stored in GitHub.
+
+## v0.4 release
+- The app display name is Save365. Permanent release package: `com.sanjay.save365.app` (previous test builds use different package IDs).
+- All challenges appear in a swipeable stacked-card deck on Home. Creating a challenge appends it behind the current one without changing the front card. Fingerprint unlock is an accessible icon.
+- Before migrating, create a password-encrypted backup in v0.3 and restore it in v0.4. The signed v0.4 release installs alongside older test apps; keep them until verified.
+- Public release certificate SHA-256: D3:79:01:F8:AC:79:FD:BE:97:EA:1B:71:FF:D7:56:31:8B:99:00:34:F4:5F:AB:7D:F7:D0:9D:31:11:C9:81:6F. Use the same private key and increment versionCode for future upgrades.
 
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 
 Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,000 iterations). The separately chosen backup password is required to restore and is not stored in the file. Restore validates data and asks before replacing existing records. CSV/JSON exports are plaintext and should be kept private. Reminders use WorkManager and are approximate, subject to Android battery restrictions.
 
-Next: stable release signing with a privately held key, update notifications, and on-device tests. Do not commit signing credentials or private records.
+The stable signing key is retained privately by the owner. Device testing is still required. Do not commit signing credentials or private records.
 
 Copyright © 2026 Sanjay Kumaran V. No reuse license has been selected.

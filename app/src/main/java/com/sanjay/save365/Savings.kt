@@ -50,5 +50,7 @@ data class Challenge(
 data class SavingsState(val challenges: List<Challenge> = emptyList(), val selected: String? = null) {
     val active: Challenge? get() = challenges.firstOrNull { it.id == selected } ?: challenges.firstOrNull()
     fun update(challenge: Challenge) = copy(challenges = challenges.map { if (it.id == challenge.id) challenge else it })
-    fun add(challenge: Challenge) = copy(challenges = challenges + challenge, selected = challenge.id)
+    // New challenges sit behind the current one. Adding a card never changes the
+    // selected challenge or the deposit associated with the front of the deck.
+    fun add(challenge: Challenge) = copy(challenges = challenges + challenge, selected = active?.id ?: challenge.id)
 }

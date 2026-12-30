@@ -21,15 +21,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon testDebugUnitTest lintPreview assemblePreview
+      - run: gradle --no-daemon testDebugUnitTest lintRelease assembleRelease
+      - name: Prepare unsigned APK and Android signing tool
+        run: |
+          mkdir -p release-output
+          cp app/build/outputs/apk/release/app-release-unsigned.apk release-output/
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" release-output/
       - uses: actions/upload-artifact@v4
         with:
-          name: Save365-preview
-          path: app/build/outputs/apk/preview/app-preview.apk
+          name: Save365-unsigned-release
+          path: release-output/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Android-reports
           path: |
             app/build/reports/tests/
-            app/build/reports/lint-results-preview.html
+            app/build/reports/lint-results-release.html

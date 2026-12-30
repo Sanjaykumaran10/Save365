@@ -8,23 +8,22 @@ android {
     namespace = "com.sanjay.save365"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.sanjay.save365"
+        applicationId = "com.sanjay.save365.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-alpha"
+        versionCode = 4
+        versionName = "0.4.0"
         resValue("string", "app_name", "Save365")
     }
     buildTypes {
-        create("preview") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".phase2"
-            versionNameSuffix = "-preview"
-            resValue("string", "app_name", "Save365 Phase 2")
-            signingConfig = signingConfigs.getByName("debug")
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            resValue("string", "app_name", "Save365 Debug")
+        }
+        getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-            matchingFallbacks += listOf("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

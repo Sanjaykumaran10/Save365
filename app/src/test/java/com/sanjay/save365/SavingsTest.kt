@@ -45,9 +45,21 @@ class SavingsTest {
         val b = Challenge(name="Year",count=365)
         val s = SavingsState().add(a).add(b).update(a.roll(day).strike(10))
         assertEquals(140L,a.target)
-        assertEquals(b,s.active)
+        assertEquals(a.id,s.active?.id)
         assertEquals(1,s.challenges.first().deposits.size)
         assertEquals(0,s.challenges.last().deposits.size)
+    }
+    @Test fun newChallengesDoNotReplaceFrontCard() {
+        val first = Challenge(name="First",count=365).roll(day,Random(7))
+        val second = Challenge(name="Second",count=100)
+        val third = Challenge(name="Third",count=30)
+        val deck = SavingsState().add(first).add(second).add(third)
+        assertEquals(listOf(first.id,second.id,third.id),deck.challenges.map{it.id})
+        assertEquals(first,deck.active)
+        val selectedSecond = deck.copy(selected=second.id)
+        val fourth=Challenge(name="Fourth",count=52)
+        assertEquals(second,selectedSecond.add(fourth).active)
+        assertEquals(fourth,selectedSecond.add(fourth).challenges.last())
     }
     @Test fun lastNumberCannotWasteRerolls() {
         val c = Challenge(name="One",count=1).roll(day)

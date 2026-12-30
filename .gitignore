@@ -7,3 +7,8 @@ local.properties
 *.keystore
 *.apk
 *.aab
+
+release-output/
+*.p12
+*.pkcs12
+*signing-password*
