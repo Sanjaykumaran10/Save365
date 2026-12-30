@@ -27,6 +27,11 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Before migrating, create a password-encrypted backup in v0.3 and restore it in v0.4. The signed v0.4 release installs alongside older test apps; keep them until verified.
 - Public release certificate SHA-256: D3:79:01:F8:AC:79:FD:BE:97:EA:1B:71:FF:D7:56:31:8B:99:00:34:F4:5F:AB:7D:F7:D0:9D:31:11:C9:81:6F. Use the same private key and increment versionCode for future upgrades.
 
+## v0.4.1
+- Delete a challenge using its trash icon on the Home deck or Challenges list. A confirmation identifies the challenge and recorded savings that will be removed; actual bank transfers and other challenges are unaffected.
+- After deleting the front card, its next neighbour becomes active (or the preceding card if it was last). Deleting the final card returns to the empty Home screen. Make an encrypted backup first if needed.
+- Signed updates from v0.4.0 retain the same package and certificate.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 

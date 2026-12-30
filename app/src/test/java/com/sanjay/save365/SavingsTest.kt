@@ -61,6 +61,32 @@ class SavingsTest {
         assertEquals(second,selectedSecond.add(fourth).active)
         assertEquals(fourth,selectedSecond.add(fourth).challenges.last())
     }
+    @Test fun deletingInactiveCardPreservesActiveAndOtherRecords() {
+        val a=Challenge(name="A",count=10).roll(day,Random(2)).strike(10)
+        val b=Challenge(name="B",count=10)
+        val c=Challenge(name="C",count=10).roll(day,Random(3))
+        val deck=SavingsState().add(a).add(b).add(c)
+        val next=deck.delete(b.id)
+        assertEquals(listOf(a,c),next.challenges)
+        assertEquals(a,next.active)
+        assertEquals(next,next.delete("missing"))
+    }
+    @Test fun deletingActiveCardChoosesNextThenPrevious() {
+        val a=Challenge(name="A",count=10)
+        val b=Challenge(name="B",count=10).roll(day,Random(4)).strike(10)
+        val c=Challenge(name="C",count=10)
+        val deck=SavingsState().add(a).add(b).add(c).copy(selected=b.id)
+        val next=deck.delete(b.id)
+        assertEquals(listOf(a,c),next.challenges)
+        assertEquals(c,next.active)
+        val previous=next.delete(c.id)
+        assertEquals(a,previous.active)
+        val empty=previous.delete(a.id)
+        assertTrue(empty.challenges.isEmpty())
+        assertNull(empty.active)
+        assertNull(empty.selected)
+        assertEquals(c,empty.add(c).active)
+    }
     @Test fun lastNumberCannotWasteRerolls() {
         val c = Challenge(name="One",count=1).roll(day)
         assertEquals(1,c.current)

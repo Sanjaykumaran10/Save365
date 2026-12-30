@@ -53,4 +53,13 @@ data class SavingsState(val challenges: List<Challenge> = emptyList(), val selec
     // New challenges sit behind the current one. Adding a card never changes the
     // selected challenge or the deposit associated with the front of the deck.
     fun add(challenge: Challenge) = copy(challenges = challenges + challenge, selected = active?.id ?: challenge.id)
+    // Keep the other cards and their records intact. If the front card is removed,
+    // show its next neighbour, or the previous card if it was the last one.
+    fun delete(id: String): SavingsState {
+        val index = challenges.indexOfFirst { it.id == id }
+        if (index < 0) return this
+        val remaining = challenges.filterNot { it.id == id }
+        val next = if (active?.id == id) remaining.getOrNull(index) ?: remaining.lastOrNull() else active
+        return copy(challenges = remaining, selected = next?.id)
+    }
 }
