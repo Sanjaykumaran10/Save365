@@ -1,0 +1,84 @@
+package com.sanjay.save365
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.room.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+@Entity(tableName = "vault")
+data class VaultRow(@PrimaryKey val id: Int = 1, val payload: ByteArray)
+@Dao
+interface VaultDao {
+    @Query("SELECT * FROM vault WHERE id = 1") suspend fun load(): VaultRow?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(row: VaultRow)
+}
+@Database(entities = [VaultRow::class], version = 1, exportSchema = false)
+abstract class VaultDatabase : RoomDatabase() {
+    abstract fun vault(): VaultDao
+}
+object DeviceKeys {
+    @Synchronized fun key(alias: String, algorithm: String, purpose: Int): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(algorithm, "AndroidKeyStore").run {
+            val builder = KeyGenParameterSpec.Builder(alias, purpose).setKeySize(256)
+            if (algorithm == KeyProperties.KEY_ALGORITHM_AES) {
+                builder.setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            }
+            if (algorithm == KeyProperties.KEY_ALGORITHM_HMAC_SHA256) builder.setDigests(KeyProperties.DIGEST_SHA256)
+            init(builder.build()); generateKey()
+        }
+    }
+}
+class VaultStore(context: Context) {
+    private val dao = Room.databaseBuilder(context, VaultDatabase::class.java, "savings-vault.db").build().vault()
+    private fun cipherKey() = DeviceKeys.key("save365-data-v1", KeyProperties.KEY_ALGORITHM_AES,
+        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    private fun seal(bytes: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, cipherKey())
+        return cipher.iv + cipher.doFinal(bytes)
+    }
+    private fun open(bytes: ByteArray): ByteArray {
+        require(bytes.size >= 28)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, cipherKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        return cipher.doFinal(bytes.copyOfRange(12, bytes.size))
+    }
+    suspend fun load(): SavingsState = dao.load()?.let { decode(String(open(it.payload), Charsets.UTF_8)) }
+        ?: SavingsState()
+    suspend fun save(state: SavingsState) {
+        dao.save(VaultRow(payload = seal(encode(state).toByteArray(Charsets.UTF_8))))
+    }
+    private fun encode(state: SavingsState): String = JSONObject().apply {
+        put("selected", state.selected ?: JSONObject.NULL)
+        put("challenges", JSONArray().apply { state.challenges.forEach { c ->
+            put(JSONObject().apply {
+                put("id", c.id); put("name", c.name); put("count", c.count); put("multiplier", c.multiplier)
+                put("current", c.current ?: JSONObject.NULL); put("rollDay", c.rollDay); put("rerolls", c.rerolls)
+                put("deposits", JSONArray().apply { c.deposits.forEach { d ->
+                    put(JSONObject().put("number", d.number).put("timestamp", d.timestamp))
+                } })
+            })
+        } })
+    }.toString()
+    private fun decode(raw: String): SavingsState {
+        val root = JSONObject(raw)
+        val arr = root.getJSONArray("challenges")
+        return SavingsState(List(arr.length()) { i ->
+            val c = arr.getJSONObject(i)
+            val deposits = c.getJSONArray("deposits")
+            Challenge(c.getString("id"), c.getString("name"), c.getInt("count"), c.getInt("multiplier"),
+                List(deposits.length()) { j -> deposits.getJSONObject(j).let { Deposit(it.getInt("number"), it.getLong("timestamp")) } },
+                if (c.isNull("current")) null else c.getInt("current"), c.getString("rollDay"), c.getInt("rerolls"))
+        }, if (root.isNull("selected")) null else root.getString("selected"))
+    }
+}
