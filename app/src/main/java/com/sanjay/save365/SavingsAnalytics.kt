@@ -1,12 +1,17 @@
 package com.sanjay.save365
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 data class DailySavings(val total: Long = 0, val deposits: Int = 0)
+data class SavingsStreak(val current: Int, val best: Int, val savedThisPeriod: Boolean)
+
+private fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 data class MonthlySavings(
     val month: YearMonth,
@@ -25,6 +30,27 @@ data class SavingsAnalytics(
     val currentStreak: Int,
     val bestStreak: Int
 ) {
+    // Calendar weeks begin Monday; multiple deposits in the same week count once.
+    // A streak through last week remains active until the current week ends.
+    fun weeklyStreak(today: LocalDate): SavingsStreak {
+        val weeks = daily.keys.filterNot { it.isAfter(today) }.map { it.weekStart() }.distinct().sorted()
+        val currentWeek = today.weekStart()
+        var run = 0
+        var best = 0
+        var last: LocalDate? = null
+        for (week in weeks) {
+            run = if (last?.plusWeeks(1) == week) run + 1 else 1
+            best = maxOf(best, run)
+            last = week
+        }
+        val current = if (last == currentWeek || last == currentWeek.minusWeeks(1)) run else 0
+        return SavingsStreak(current, best, currentWeek in weeks)
+    }
+
+    fun streak(mode: ChallengeMode, today: LocalDate): SavingsStreak =
+        if (mode == ChallengeMode.WEEKLY) weeklyStreak(today)
+        else SavingsStreak(currentStreak, bestStreak, daily.containsKey(today))
+
     fun month(month: YearMonth): MonthlySavings {
         val entries = (1..month.lengthOfMonth()).mapNotNull { number ->
             val date = month.atDay(number)
@@ -81,3 +107,4 @@ fun calendarDays(month: YearMonth): List<LocalDate?> {
         if (day in 1..month.lengthOfMonth()) month.atDay(day) else null
     }
 }
+

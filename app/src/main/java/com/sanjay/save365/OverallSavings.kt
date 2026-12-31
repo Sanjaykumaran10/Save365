@@ -6,7 +6,8 @@ import java.time.ZoneId
 
 data class ChallengeSummary(
     val id: String, val name: String, val saved: Long, val target: Long,
-    val deposits: Int, val count: Int, val closedAt: Long? = null, val withdrawn: Long = 0
+    val deposits: Int, val count: Int, val closedAt: Long? = null, val withdrawn: Long = 0,
+    val mode: ChallengeMode = ChallengeMode.DAILY
 ) {
     val completed: Boolean get() = deposits == count
     val isClosed: Boolean get() = closedAt != null
@@ -33,8 +34,9 @@ data class OverallSavings(
         fun from(challenges: List<Challenge>, today: LocalDate, zone: ZoneId): OverallSavings {
             val analytics = SavingsAnalytics.from(challenges, today, zone)
             return OverallSavings(challenges.map {
-                ChallengeSummary(it.id, it.name, it.saved, it.target, it.deposits.size, it.count, it.closedAt, it.withdrawnAtClose)
+                ChallengeSummary(it.id, it.name, it.saved, it.target, it.deposits.size, it.count, it.closedAt, it.withdrawnAtClose, it.mode)
             }, analytics, analytics.month(YearMonth.from(today)))
         }
     }
 }
+

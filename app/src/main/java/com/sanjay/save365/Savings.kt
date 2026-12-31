@@ -4,6 +4,10 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlin.random.Random
 
+enum class ChallengeMode(val label: String) {
+    DAILY("Daily"), WEEKLY("Weekly")
+}
+
 data class Deposit(val number: Int, val timestamp: Long)
 data class Challenge(
     val id: String = UUID.randomUUID().toString(),
@@ -17,11 +21,13 @@ data class Challenge(
     val celebratedMilestones: Set<Milestone> = emptySet(),
     val closedAt: Long? = null,
     val withdrawnAtClose: Long = 0,
-    val closedReason: String? = null
+    val closedReason: String? = null,
+    val mode: ChallengeMode = ChallengeMode.DAILY
 ) {
     init {
         require(name.isNotBlank() && name.length <= 60)
         require(count in 1..3650 && multiplier in 1..10000)
+        require(mode != ChallengeMode.WEEKLY || (count == 52 && multiplier == 10))
         require(deposits.map { it.number }.distinct().size == deposits.size)
         require(deposits.all { it.number in 1..count })
         require(current == null || (current in 1..count && deposits.none { it.number == current }))
@@ -29,6 +35,10 @@ data class Challenge(
         require(withdrawnAtClose in 0L..saved)
         require(if (closedAt == null) withdrawnAtClose == 0L && closedReason == null else closedAt >= 0 && current == null)
         require(closedReason == null || (closedReason.isNotBlank() && closedReason.length <= 120))
+    }
+    companion object {
+        fun weekly(name: String = "52-week savings") =
+            Challenge(name = name, count = 52, multiplier = 10, mode = ChallengeMode.WEEKLY)
     }
     val target: Long get() = count.toLong() * (count + 1) / 2 * multiplier
     val saved: Long get() = deposits.sumOf { it.number.toLong() * multiplier }
@@ -62,34 +72,55 @@ data class Challenge(
             current = current ?: number)
     }
 }
-data class SavingsState(val challenges: List<Challenge> = emptyList(), val selected: String? = null) {
+// Keep each deck's selected challenge independent; the existing selected field is
+// the daily selection so pre-weekly encrypted backups decode unchanged.
+data class SavingsState(
+    val challenges: List<Challenge> = emptyList(),
+    val selected: String? = null,
+    val mode: ChallengeMode = ChallengeMode.DAILY,
+    val weeklySelected: String? = null
+) {
     val openChallenges: List<Challenge> get() = challenges.filterNot { it.isClosed }
     val closedChallenges: List<Challenge> get() = challenges.filter { it.isClosed }
-    val active: Challenge? get() = openChallenges.let { open -> open.firstOrNull { it.id == selected } ?: open.firstOrNull() }
-    fun update(challenge: Challenge) = copy(challenges = challenges.map {
-        if (it.id == challenge.id && !it.isClosed) challenge else it
-    })
-    // Archive the card without deleting deposits. Only open cards are selectable.
-    fun close(id: String, at: Long, withdrawn: Long, reason: String): SavingsState {
-        val open = openChallenges
-        val index = open.indexOfFirst { it.id == id }
-        if (index < 0) return this
-        val closing = open[index].close(at, withdrawn, reason)
-        val remaining = open.filterNot { it.id == id }
-        val next = if (active?.id == id) remaining.getOrNull(index) ?: remaining.lastOrNull() else active
-        return update(closing).copy(selected = next?.id)
+    fun openIn(mode: ChallengeMode): List<Challenge> = openChallenges.filter { it.mode == mode }
+    fun closedIn(mode: ChallengeMode): List<Challenge> = closedChallenges.filter { it.mode == mode }
+    private fun selection(mode: ChallengeMode) = if (mode == ChallengeMode.WEEKLY) weeklySelected else selected
+    fun activeIn(mode: ChallengeMode): Challenge? = openIn(mode).let { open ->
+        open.firstOrNull { it.id == selection(mode) } ?: open.firstOrNull()
     }
-    // New challenges sit behind the current one. Adding a card never changes the
-    // selected challenge or the deposit associated with the front of the deck.
-    fun add(challenge: Challenge) = copy(challenges = challenges + challenge, selected = active?.id ?: challenge.id)
-    // Keep the other cards and their records intact. If the front card is removed,
-    // show its next neighbour, or the previous card if it was the last one.
+    val active: Challenge? get() = activeIn(mode)
+    fun switchMode(mode: ChallengeMode): SavingsState = copy(mode = mode)
+    private fun withSelection(mode: ChallengeMode, id: String?) =
+        if (mode == ChallengeMode.WEEKLY) copy(weeklySelected = id) else copy(selected = id)
+    fun select(id: String): SavingsState {
+        val challenge = openChallenges.firstOrNull { it.id == id } ?: return this
+        return withSelection(challenge.mode, id).switchMode(challenge.mode)
+    }
+    fun update(challenge: Challenge) = copy(challenges = challenges.map {
+        if (it.id == challenge.id && !it.isClosed && it.mode == challenge.mode) challenge else it
+    })
+    // Archive without changing the other deck's selected challenge or records.
+    fun close(id: String, at: Long, withdrawn: Long, reason: String): SavingsState {
+        val challenge = openChallenges.firstOrNull { it.id == id } ?: return this
+        val open = openIn(challenge.mode)
+        val index = open.indexOfFirst { it.id == id }
+        val remaining = open.filterNot { it.id == id }
+        val next = if (activeIn(challenge.mode)?.id == id) remaining.getOrNull(index) ?: remaining.lastOrNull()
+            else activeIn(challenge.mode)
+        return update(challenge.close(at, withdrawn, reason)).withSelection(challenge.mode, next?.id)
+    }
+    // Append behind the selected card in that deck, without switching decks.
+    fun add(challenge: Challenge) = copy(challenges = challenges + challenge)
+        .withSelection(challenge.mode, activeIn(challenge.mode)?.id ?: challenge.id)
+
     fun delete(id: String): SavingsState {
-        if (challenges.none { it.id == id }) return this
-        val index = openChallenges.indexOfFirst { it.id == id }
+        val challenge = challenges.firstOrNull { it.id == id } ?: return this
+        val open = openIn(challenge.mode)
+        val index = open.indexOfFirst { it.id == id }
         val remaining = challenges.filterNot { it.id == id }
-        val open = remaining.filterNot { it.isClosed }
-        val next = if (active?.id == id) open.getOrNull(index) ?: open.lastOrNull() else active
-        return copy(challenges = remaining, selected = next?.id)
+        val remainingOpen = open.filterNot { it.id == id }
+        val next = if (activeIn(challenge.mode)?.id == id) remainingOpen.getOrNull(index) ?: remainingOpen.lastOrNull()
+            else activeIn(challenge.mode)
+        return copy(challenges = remaining).withSelection(challenge.mode, next?.id)
     }
 }
