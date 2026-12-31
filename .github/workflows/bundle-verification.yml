@@ -1,0 +1,112 @@
+name: Store Bundle Verification
+on:
+  push:
+    branches:
+      - compliance/v1.1.0-verification
+    paths:
+      - '.github/workflows/bundle-verification.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Successful Android CI run ID'
+        required: true
+        type: string
+      expected_commit:
+        description: 'Exact source commit SHA'
+        required: true
+        type: string
+      bundle_sha256:
+        description: 'SHA-256 of app-release.aab'
+        required: true
+        type: string
+      version_name:
+        description: 'Expected versionName'
+        required: true
+        type: string
+      version_code:
+        description: 'Expected versionCode'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SOURCE_RUN: ${{ inputs.source_run || '53039714705' }}
+      EXPECTED_COMMIT: ${{ inputs.expected_commit || '512dc1944aa5e04f8bde7ae30b4cb1ed1582b938' }}
+      EXPECTED_BUNDLE: ${{ inputs.bundle_sha256 || 'eb675c418ac040e8b87b5bc4a04daf6d260a597a839ff367c4527ac3be85e8e2' }}
+      EXPECTED_VERSION: ${{ inputs.version_name || '1.1.0' }}
+      EXPECTED_CODE: ${{ inputs.version_code || '16' }}
+    steps:
+      - name: Verify exact source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$EXPECTED_BUNDLE" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > source-run.json
+          jq -e --arg sha "$EXPECTED_COMMIT" '.conclusion == "success" and .head_sha == $sha and .name == "Android CI"' source-run.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: Save365-unsigned-bundle
+          path: input-bundle
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Validate official bundletool and exact AAB
+        run: |
+          set -euo pipefail
+          mkdir -p verification
+          printf '%s  %s\n' "$EXPECTED_BUNDLE" input-bundle/app-release.aab | sha256sum --check
+          curl --fail --silent --show-error --location --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar --output bundletool.jar
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' bundletool.jar | sha256sum --check
+          java -jar bundletool.jar validate --bundle=input-bundle/app-release.aab | tee verification/validate.txt
+          java -jar bundletool.jar dump manifest --bundle=input-bundle/app-release.aab --module=base > verification/manifest.xml
+          java -jar bundletool.jar dump config --bundle=input-bundle/app-release.aab > verification/bundle-config.txt
+          grep -F 'PAGE_ALIGNMENT_16K' verification/bundle-config.txt
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          a='{http://schemas.android.com/apk/res/android}'
+          root=ET.parse('verification/manifest.xml').getroot()
+          sdk=root.find('uses-sdk')
+          assert root.get('package')=='com.sanjay.save365.app'
+          assert root.get(a+'versionName')==os.environ['EXPECTED_VERSION']
+          assert root.get(a+'versionCode')==os.environ['EXPECTED_CODE']
+          assert sdk.get(a+'minSdkVersion')=='28'
+          assert sdk.get(a+'targetSdkVersion')=='36'
+          assert root.find('application').get(a+'allowBackup')=='false'
+          permissions={node.get(a+'name') for node in root if node.tag.startswith('uses-permission')}
+          assert 'android.permission.INTERNET' not in permissions
+          print('Bundle package, version, SDK, backup policy and offline manifest verified.')
+          PY
+      - name: Build and verify temporary universal APK
+        run: |
+          set -euo pipefail
+          # This throwaway key is only for QA on the runner, never uploaded or used for release.
+          trap 'rm -f qa.p12 qa.apks qa-universal.apk' EXIT
+          keytool -genkeypair -noprompt -alias qa -keyalg RSA -keysize 2048 -validity 2 -dname CN=Save365-QA -storetype PKCS12 -keystore qa.p12 -storepass android -keypass android
+          java -jar bundletool.jar build-apks --bundle=input-bundle/app-release.aab --output=qa.apks --mode=universal --ks=qa.p12 --ks-key-alias=qa --ks-pass=pass:android
+          unzip -p qa.apks universal.apk > qa-universal.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose qa-universal.apk | tee verification/qa-signature.txt
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 qa-universal.apk > verification/qa-alignment.txt
+          tail -1 verification/qa-alignment.txt
+          printf 'Source commit: %s\nBundle SHA-256: %s\nVersion: %s (%s)\n' "$EXPECTED_COMMIT" "$EXPECTED_BUNDLE" "$EXPECTED_VERSION" "$EXPECTED_CODE" > verification/provenance.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Save365-bundle-verification-report
+          path: verification/
+          if-no-files-found: warn
