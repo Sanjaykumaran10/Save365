@@ -4,7 +4,7 @@ Native Android savings challenge tracker. Generate a unique random deposit, tran
 
 ## Download
 
-[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The stable v1.0.0 build is 3.59 MB (3.43 MiB). [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or network permissions.
+[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The stable v1.0.0 build is 3.59 MB (3.43 MiB). [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or INTERNET permission.
 
 ## Early development features
 - v0.2: neutral light UI, interactive animated dice, optimized row-based savings board.
@@ -21,9 +21,9 @@ Native Android savings challenge tracker. Generate a unique random deposit, tran
 ## Build and test
 Open the project in Android Studio with JDK 17, Android SDK 36, and Gradle 8.11.1. The project does not yet ship a wrapper; choose a local Gradle 8.11.1 installation in Android Studio, or run:
 ```sh
-gradle testDebugUnitTest lintRelease assembleRelease
+gradle testDebugUnitTest lintRelease assembleRelease bundleRelease
 ```
-GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs unit tests and lint, and uploads the optimized unsigned release APK. Download it from a **successful** Actions run. CI publishes an unsigned APK; the distributable APK is signed separately with the private permanent release key. Never install the unsigned artifact. The key and password are never stored in GitHub.
+GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs unit tests and lint, and builds both the optimized unsigned release APK and Android App Bundle (AAB). Download it from a **successful** Actions run. CI uploads unsigned APK and AAB artifacts; sign the APK separately with the private permanent release key. Review the [Play signing and store checklist](store/PLAY_CONSOLE.md) before choosing an upload key for the AAB. Never install the unsigned artifact. The key and password are never stored in GitHub.
 
 ## v0.4 release
 - The app display name is Save365. Permanent release package: `com.sanjay.save365.app` (previous test builds use different package IDs).
@@ -99,8 +99,14 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Independently generated S365BK01 compatibility fixture covering daily, weekly, goal and archived records. No changes to backup format, package, signing certificate, data storage or permissions.
 - VersionCode 15; verify the signed APK on a phone before publication.
 
+## v1.1.0 (store-release candidate)
+- VersionCode 16; builds an unsigned release APK and Android App Bundle in CI, with ZIP and required-entry checks on the bundle.
+- [Store listing draft](store/LISTING.md), original-brand store icon and feature graphic, [publishing checklist](store/PLAY_CONSOLE.md) and [tester instructions](store/TESTING.md).
+- No new permissions, networking, ads, savings logic, backup format or schema changes. Same package and signing identity. The owner must test the final signed APK.
+- Source readiness does not mean Google Play approval. Actual screenshot captures, upload-key enrollment, final declarations and Play account/testing requirements remain outstanding.
+
 ## Status
-v1.0.0 is the currently published stable ad-free APK. v1.0.1 passed CI and its signed APK was confirmed working by the owner and merged. v1.0.2 is under review. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
+v1.0.0 is the currently published stable ad-free APK. v1.0.1 passed CI and its signed APK was confirmed working by the owner and merged. v1.0.2 is under review; v1.1.0 is a separate store-release candidate based on that privacy update. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
 
 Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,000 iterations). The separately chosen backup password is required to restore and is not stored in the file. Restore validates data and asks before replacing existing records. CSV/JSON exports are plaintext and should be kept private. Reminders use WorkManager and are approximate, subject to Android battery restrictions.
 

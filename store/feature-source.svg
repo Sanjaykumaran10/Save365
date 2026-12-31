@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <rect width="1024" height="500" fill="#191A21"/>
+  <g transform="translate(110 124) scale(2.3)">
+    <path fill="#D0FB39" d="M28,48.8C28,32.1 42.7,19.2 60.5,19.2C78.3,19.2 93,32.1 93,48.8Z"/>
+    <path fill="#D0FB39" d="M15,86C15.2,71.5 26.8,58.8 39.9,53.4C48.5,50.5 58.2,50.2 68,50.2C66.5,72.1 51.1,86 32.7,86Z"/>
+  </g>
+  <text x="400" y="244" font-family="DejaVu Sans, sans-serif" font-size="78" font-weight="bold" fill="#F8F9F6">Save365</text>
+  <text x="403" y="303" font-family="DejaVu Sans, sans-serif" font-size="32" fill="#D0FB39">Build your savings habit.</text>
+</svg>
