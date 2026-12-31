@@ -1,0 +1,34 @@
+name: App Store Compliance
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app-source
+          persist-credentials: false
+      # Pin the audited OpenRoots-licensed upstream version; review updates before changing this SHA.
+      - uses: actions/checkout@v4
+        with:
+          repository: mjmirza/app-store-compliance
+          ref: 72edc225b1d535de043de2b6475857edc93998cf
+          path: compliance-playbook
+          persist-credentials: false
+      - name: Run read-only Android compliance guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash compliance-playbook/agent-os/hooks/app-store-compliance-guard.sh "$GITHUB_WORKSPACE/app-source" | tee compliance-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: App-Store-Compliance-Report
+          path: compliance-report.txt
+          if-no-files-found: warn

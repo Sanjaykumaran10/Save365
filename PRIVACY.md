@@ -1,6 +1,6 @@
 # Save365 ad-free privacy policy
 
-Effective for version 1.0.0.
+Effective for the ad-free edition, versions 1.0.0 and 1.0.1.
 
 Save365 is an offline Android savings record keeper. It does not hold, deposit, withdraw, transfer or access money.
 
@@ -14,7 +14,7 @@ The application can create password-encrypted portable backups, verify backups, 
 
 ## Permissions
 
-Biometric authentication is used for optional app unlock and Android notifications for optional local savings reminders. Android and user settings can delay or prevent reminders. The app does not request internet access or access to bank accounts.
+Biometric authentication is used for optional app unlock and Android notifications for optional local savings reminders. AndroidX WorkManager also includes background scheduling permissions (wake lock, boot completion, foreground service and network state); the app does not request INTERNET or send savings records over a network. The device may open the online privacy policy in a separate browser at the user’s request. Android and user settings can delay or prevent reminders. The app does not request internet access or access to bank accounts.
 
 ## Retention, deletion and security
 

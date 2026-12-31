@@ -2,6 +2,9 @@ package com.sanjay.save365
 
 import android.app.Application
 import android.app.TimePickerDialog
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.enableEdgeToEdge
 import android.Manifest
 import android.os.Build
 import android.net.Uri
@@ -155,6 +158,10 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
         if(mode==ChallengeMode.WEEKLY){prefs.weeklyReminderEnabled=value;weeklyReminderEnabled=value}
         else {prefs.reminderEnabled=value;reminderEnabled=value}
         ReminderSchedule.schedule(getApplication(),mode)
+    }
+    fun reminderPermissionDenied(mode:ChallengeMode) {
+        updateReminder(mode,false)
+        notice="Notifications are off. You can still save and track progress. Enable notifications in Android settings to use reminders."
     }
     fun updateReminderTime(mode:ChallengeMode,h:Int,m:Int) {
         if(locked)return
@@ -368,8 +375,39 @@ class MainActivity : FragmentActivity() {
     private val csvPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){model.receiveDocument(DocumentKind.CSV,it)}
     private val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){model.receiveDocument(DocumentKind.JSON,it)}
     private var requestingReminderMode=ChallengeMode.DAILY
+    private var permissionRationaleMode by mutableStateOf<ChallengeMode?>(null)
     private val notifyPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
-        model.updateReminder(requestingReminderMode,granted)
+        if(granted && ReminderSchedule.canNotify(this)) model.updateReminder(requestingReminderMode,true)
+        else model.reminderPermissionDenied(requestingReminderMode)
+    }
+    private fun notificationPermissionAction(): ReminderPermissionAction {
+        val runtimePermissionMissing=Build.VERSION.SDK_INT>=33 &&
+            ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED
+        return reminderPermissionAction(
+            notificationsAllowed=ReminderSchedule.canNotify(this),
+            runtimePermissionMissing=runtimePermissionMissing,
+            requestedBefore=AppPreferences(this).notificationPermissionRequested,
+            canRequestAgain=runtimePermissionMissing && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        )
+    }
+    private fun openNotificationSettings() {
+        // Only the system settings screen is opened; no data leaves the app.
+        runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)) }
+            .onFailure { model.reminderPermissionDenied(requestingReminderMode) }
+    }
+    private fun continueReminderPermission(mode:ChallengeMode) {
+        permissionRationaleMode=null
+        if(model.locked)return
+        requestingReminderMode=mode
+        when(notificationPermissionAction()) {
+            ReminderPermissionAction.ENABLE -> model.updateReminder(mode,true)
+            ReminderPermissionAction.REQUEST -> {
+                AppPreferences(this).notificationPermissionRequested=true
+                notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            ReminderPermissionAction.SETTINGS -> openNotificationSettings()
+        }
     }
     private fun pickDocument(kind:DocumentKind) {
         val date=LocalDate.now().toString()
@@ -382,11 +420,11 @@ class MainActivity : FragmentActivity() {
         }
     }
     private fun enableReminder(mode:ChallengeMode,enabled:Boolean) {
-        if(enabled && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
-            requestingReminderMode=mode
-            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else model.updateReminder(mode,enabled)
+        if(!enabled || notificationPermissionAction()==ReminderPermissionAction.ENABLE)
+            model.updateReminder(mode,enabled)
+        else showPermissionRationale(mode)
     }
+    private fun showPermissionRationale(mode:ChallengeMode) { permissionRationaleMode=mode }
     private fun selectTime(mode:ChallengeMode) {
         val weekly=mode==ChallengeMode.WEEKLY
         val dialog=TimePickerDialog(this,if(model.darkTheme)R.style.Save365TimePickerDark else R.style.Save365TimePickerLight,
@@ -398,6 +436,7 @@ class MainActivity : FragmentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         requestingReminderMode=savedInstanceState?.getString("reminderPermissionMode")?.let {
             runCatching{ChallengeMode.valueOf(it)}.getOrNull()
         } ?: ChallengeMode.DAILY
@@ -414,8 +453,6 @@ class MainActivity : FragmentActivity() {
                 WindowCompat.getInsetsController(window,window.decorView).apply {
                     isAppearanceLightStatusBars=!dark;isAppearanceLightNavigationBars=!dark
                 }
-                window.statusBarColor=p.base.toArgb()
-                window.navigationBarColor=p.panel.toArgb()
             }
             CompositionLocalProvider(LocalPalette provides p) {
                 MaterialTheme(colorScheme=paletteColors(p,dark)) {
@@ -423,6 +460,10 @@ class MainActivity : FragmentActivity() {
                         if(model.locked)LockScreen(model,biometricAvailable(),::promptBiometric,onVerifyBackup={pickDocument(DocumentKind.VERIFY_BACKUP)})
                         else {
                             SavingsApp(model,biometricAvailable(),::pickDocument,::enableReminder,::selectTime)
+                        }
+                        if(!locked) permissionRationaleMode?.let { mode ->
+                            ReminderPermissionRationale(mode,notificationPermissionAction(),
+                                onContinue={continueReminderPermission(mode)},onDismiss={permissionRationaleMode=null})
                         }
                         FileDialogs(model)
                     }
@@ -446,6 +487,7 @@ class MainActivity : FragmentActivity() {
         super.onPause()
     }
     override fun onStop() {
+        permissionRationaleMode=null
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         model.lock()
         super.onStop()
@@ -892,7 +934,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("1.0.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("${BuildConfig.VERSION_NAME} · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                         TextButton(onClick={help=true}){Text("Help & getting started")}
                         TextButton(onClick={privacy=true}){Text("Privacy policy")}

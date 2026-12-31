@@ -6,13 +6,13 @@ plugins {
 }
 android {
     namespace = "com.sanjay.save365"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.sanjay.save365.app"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 13
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 14
+        versionName = "1.0.1"
         resValue("string", "app_name", "Save365")
     }
     buildTypes {
@@ -27,7 +27,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

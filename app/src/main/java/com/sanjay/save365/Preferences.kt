@@ -34,6 +34,9 @@ class AppPreferences(context: Context) {
     var allowScreenCapture:Boolean
         get()=prefs.getBoolean("allowScreenCapture",false)
         set(value){prefs.edit().putBoolean("allowScreenCapture",value).apply()}
+    var notificationPermissionRequested:Boolean
+        get()=prefs.getBoolean("notificationPermissionRequested",false)
+        set(value){prefs.edit().putBoolean("notificationPermissionRequested",value).apply()}
     var reminderEnabled:Boolean
         get()=prefs.getBoolean("reminderEnabled",false)
         set(value){prefs.edit().putBoolean("reminderEnabled",value).apply()}
