@@ -62,9 +62,12 @@ class VaultStore(context: Context) {
 object StateJson {
     fun encode(state: SavingsState): String = JSONObject().apply {
         put("selected", state.selected ?: JSONObject.NULL)
+        put("mode", state.mode.name)
+        put("weeklySelected", state.weeklySelected ?: JSONObject.NULL)
         put("challenges", JSONArray().apply { state.challenges.forEach { c ->
             put(JSONObject().apply {
                 put("id", c.id); put("name", c.name); put("count", c.count); put("multiplier", c.multiplier)
+                put("mode", c.mode.name)
                 put("current", c.current ?: JSONObject.NULL); put("rollDay", c.rollDay); put("rerolls", c.rerolls)
                 put("celebratedMilestones", JSONArray(c.celebratedMilestones.map { it.name }))
                 put("closedAt", c.closedAt ?: JSONObject.NULL)
@@ -93,13 +96,17 @@ object StateJson {
                 if (c.isNull("current")) null else c.getInt("current"), c.getString("rollDay"), c.getInt("rerolls"), awards,
                 if (c.isNull("closedAt")) null else c.getLong("closedAt"),
                 if (c.has("withdrawnAtClose")) c.getLong("withdrawnAtClose") else 0L,
-                if (c.isNull("closedReason")) null else c.getString("closedReason"))
-        }, if (root.isNull("selected")) null else root.getString("selected"))
+                if (c.isNull("closedReason")) null else c.getString("closedReason"),
+                ChallengeMode.valueOf(c.optString("mode", ChallengeMode.DAILY.name)))
+        }, if (root.isNull("selected")) null else root.getString("selected"),
+            ChallengeMode.valueOf(root.optString("mode", ChallengeMode.DAILY.name)),
+            if (root.isNull("weeklySelected")) null else root.getString("weeklySelected"))
         require(state.challenges.map { it.id }.toSet().size == state.challenges.size)
         require(state.challenges.all { it.id.isNotBlank() && it.id.length <= 100 &&
             it.deposits.all { d -> d.timestamp >= 0 } &&
             (it.rollDay.isEmpty() || runCatching { java.time.LocalDate.parse(it.rollDay) }.isSuccess) })
-        require(state.selected == null || state.challenges.any { it.id == state.selected })
+        require(state.selected == null || state.challenges.any { it.id == state.selected && it.mode == ChallengeMode.DAILY })
+        require(state.weeklySelected == null || state.challenges.any { it.id == state.weeklySelected && it.mode == ChallengeMode.WEEKLY })
         return state
     }
     fun csv(state:SavingsState):String = buildString {
@@ -114,3 +121,4 @@ object StateJson {
         } }
     }
 }
+

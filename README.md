@@ -1,6 +1,6 @@
 # Save365
 
-Native Android savings challenge tracker. Generate a unique random deposit, transfer the amount yourself, then strike it. A 365-deposit challenge totals ₹66,795 before interest.
+Native Android savings challenge tracker. Generate a unique random deposit, transfer the amount yourself, then strike it. A 365-deposit challenge totals ₹66,795 before interest; the 52-week challenge totals ₹13,780.
 
 ## Download
 
@@ -59,6 +59,12 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - The Android secure window is cleared only when capture is enabled, the app is unlocked and the activity is in the foreground. Lock, backgrounding, PIN changes and password dialogs remain protected. Recent-task screenshots are suppressed independently on Android 13+.
 - Capture availability is still subject to device/OS policy. Existing data and PIN remain unchanged.
 
+## v0.8.0 (source)
+- Daily / Weekly toggle on Home and Challenges. Each deck keeps its own selected card, deposits and pending dice roll.
+- Weekly challenges roll randomly from 52 unique amounts (₹10, ₹20, … ₹520), totalling ₹13,780. Aim for one deposit per week; catch up anytime. Existing ten-reroll daily limit, strike, undo, milestone and archive behavior is unchanged.
+- Weekly challenge insights use Monday-based weekly streaks; the overall dashboard combines both modes and continues to show the combined daily activity.
+- Existing encrypted records and backups load as Daily by default. New backups preserve the challenge types and both deck selections; keep a pre-upgrade backup if you need to downgrade.
+
 ## v0.7.0
 - Card actions (⋮) on Home and Challenges include Close challenge and Delete challenge. Closing is irreversible, archives the existing deposits and milestone history, clears any unstruck roll, and records a required reason for closing (up to 120 characters) and lets you record the amount used or withdrawn (whole rupees, from zero up to the recorded savings).
 - Closed cards are read-only and excluded from the active deck and combined active goal. The next open card becomes selected; if none remain, start a new challenge. Closed challenges remain accessible in Challenges, with their deposit history, closure reason and closure details. They can be deliberately deleted later.
@@ -73,3 +79,4 @@ Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,0
 The stable signing key is retained privately by the owner. Device testing is still required. Do not commit signing credentials or private records.
 
 Copyright © 2026 Sanjay Kumaran V. No reuse license has been selected.
+

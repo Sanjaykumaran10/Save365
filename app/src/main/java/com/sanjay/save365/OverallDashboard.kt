@@ -149,6 +149,7 @@ internal fun OverallDashboard(challenges: List<Challenge>, today: LocalDate, onC
                         Spacer(Modifier.width(7.dp))
                         Symbol(Glyph.CHEVRON, colors.onSurfaceVariant, Modifier.size(18.dp))
                     }
+                    Text("${c.mode.label} challenge",fontSize=12.sp,color=colors.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Text(if(c.isClosed) "${money(c.saved)} saved before closing" else "${money(c.saved)} / ${money(c.target)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     if(c.isClosed) Text("${money(c.withdrawn)} used / withdrawn",color=colors.onSurfaceVariant,fontSize=12.sp)
@@ -169,3 +170,4 @@ private fun DashboardMetric(label: String, value: String, modifier: Modifier = M
         Text(value, color = color, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 }
+

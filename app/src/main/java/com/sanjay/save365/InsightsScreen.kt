@@ -37,6 +37,8 @@ private fun rememberAnalytics(challenge: Challenge, today: LocalDate): SavingsAn
 @Composable
 internal fun HomeInsightsShortcut(challenge: Challenge, today: LocalDate, enabled: Boolean, onOpen: () -> Unit) {
     val stats = rememberAnalytics(challenge, today)
+    val streak = stats.streak(challenge.mode,today)
+    val unit = if(challenge.mode==ChallengeMode.WEEKLY) "week" else "day"
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onOpen, enabled = enabled, shape = RoundedCornerShape(18.dp),
         color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
@@ -48,7 +50,7 @@ internal fun HomeInsightsShortcut(challenge: Challenge, today: LocalDate, enable
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Savings insights", fontWeight = FontWeight.SemiBold)
-                Text("${stats.currentStreak}-day streak · Calendar & analytics", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text("${streak.current}-$unit streak · Calendar & analytics", fontSize = 12.sp, color = colors.onSurfaceVariant)
             }
             Symbol(Glyph.CHEVRON, colors.onSurfaceVariant, Modifier.size(20.dp))
         }
@@ -78,7 +80,9 @@ internal fun InsightsScreen(challenge: Challenge?, today: LocalDate, onChooseCha
     val selectedDay = requestedDay
     val monthly = remember(analytics, month) { analytics.month(month) }
     val trend = remember(analytics, month) { analytics.recentMonths(month) }
-    val savedToday = analytics.daily.containsKey(today)
+    val streak = analytics.streak(challenge.mode,today)
+    val weekly = challenge.mode == ChallengeMode.WEEKLY
+    val unit = if(weekly) "weeks" else "days"
     LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(bottom = 18.dp)) {
         item {
@@ -98,18 +102,18 @@ internal fun InsightsScreen(challenge: Challenge?, today: LocalDate, onChooseCha
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("${analytics.currentStreak} days", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+                            Text("${streak.current} $unit", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
                             Text("Current streak", color = colors.onPrimaryContainer, fontSize = 12.sp)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text("${analytics.bestStreak} days", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+                            Text("${streak.best} $unit", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
                             Text("Longest streak", color = colors.onPrimaryContainer, fontSize = 12.sp)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(when {
-                        savedToday -> "Today’s deposit is recorded."
-                        analytics.currentStreak > 0 -> "Save today to keep your streak going."
+                        streak.savedThisPeriod -> if(weekly) "This week’s deposit is recorded." else "Today’s deposit is recorded."
+                        streak.current > 0 -> if(weekly) "Save this week to keep your streak going." else "Save today to keep your streak going."
                         else -> "Record a deposit to start a new streak."
                     }, color = colors.onPrimaryContainer, fontSize = 13.sp)
                 }
@@ -281,3 +285,4 @@ internal fun MonthlyTrend(months: List<MonthlySavings>) {
         }
     }
 }
+
