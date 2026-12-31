@@ -69,6 +69,7 @@ object StateJson {
                 put("celebratedMilestones", JSONArray(c.celebratedMilestones.map { it.name }))
                 put("closedAt", c.closedAt ?: JSONObject.NULL)
                 put("withdrawnAtClose", c.withdrawnAtClose)
+                put("closedReason", c.closedReason ?: JSONObject.NULL)
                 put("deposits", JSONArray().apply { c.deposits.forEach { d ->
                     put(JSONObject().put("number", d.number).put("timestamp", d.timestamp))
                 } })
@@ -91,7 +92,8 @@ object StateJson {
                 List(deposits.length()) { j -> deposits.getJSONObject(j).let { Deposit(it.getInt("number"), it.getLong("timestamp")) } },
                 if (c.isNull("current")) null else c.getInt("current"), c.getString("rollDay"), c.getInt("rerolls"), awards,
                 if (c.isNull("closedAt")) null else c.getLong("closedAt"),
-                if (c.has("withdrawnAtClose")) c.getLong("withdrawnAtClose") else 0L)
+                if (c.has("withdrawnAtClose")) c.getLong("withdrawnAtClose") else 0L,
+                if (c.isNull("closedReason")) null else c.getString("closedReason"))
         }, if (root.isNull("selected")) null else root.getString("selected"))
         require(state.challenges.map { it.id }.toSet().size == state.challenges.size)
         require(state.challenges.all { it.id.isNotBlank() && it.id.length <= 100 &&

@@ -16,7 +16,8 @@ data class Challenge(
     val rerolls: Int = 0,
     val celebratedMilestones: Set<Milestone> = emptySet(),
     val closedAt: Long? = null,
-    val withdrawnAtClose: Long = 0
+    val withdrawnAtClose: Long = 0,
+    val closedReason: String? = null
 ) {
     init {
         require(name.isNotBlank() && name.length <= 60)
@@ -26,16 +27,18 @@ data class Challenge(
         require(current == null || (current in 1..count && deposits.none { it.number == current }))
         require(rerolls in 0..10)
         require(withdrawnAtClose in 0L..saved)
-        require(if (closedAt == null) withdrawnAtClose == 0L else closedAt >= 0 && current == null)
+        require(if (closedAt == null) withdrawnAtClose == 0L && closedReason == null else closedAt >= 0 && current == null)
+        require(closedReason == null || (closedReason.isNotBlank() && closedReason.length <= 120))
     }
     val target: Long get() = count.toLong() * (count + 1) / 2 * multiplier
     val saved: Long get() = deposits.sumOf { it.number.toLong() * multiplier }
     val remaining: Int get() = count - deposits.size
     val isClosed: Boolean get() = closedAt != null
     val retainedAtClose: Long get() = if (isClosed) saved - withdrawnAtClose else 0L
-    fun close(at: Long, withdrawn: Long): Challenge {
+    fun close(at: Long, withdrawn: Long, reason: String): Challenge {
         if (isClosed) return this
-        return copy(current = null, closedAt = at, withdrawnAtClose = withdrawn)
+        require(reason.isNotBlank() && reason.trim().length <= 120)
+        return copy(current = null, closedAt = at, withdrawnAtClose = withdrawn, closedReason = reason.trim())
     }
     fun usedToday(day: LocalDate): Int = if (rollDay == day.toString()) rerolls else 0
     fun amount(number: Int): Long = number.toLong() * multiplier
@@ -67,11 +70,11 @@ data class SavingsState(val challenges: List<Challenge> = emptyList(), val selec
         if (it.id == challenge.id && !it.isClosed) challenge else it
     })
     // Archive the card without deleting deposits. Only open cards are selectable.
-    fun close(id: String, at: Long, withdrawn: Long): SavingsState {
+    fun close(id: String, at: Long, withdrawn: Long, reason: String): SavingsState {
         val open = openChallenges
         val index = open.indexOfFirst { it.id == id }
         if (index < 0) return this
-        val closing = open[index].close(at, withdrawn)
+        val closing = open[index].close(at, withdrawn, reason)
         val remaining = open.filterNot { it.id == id }
         val next = if (active?.id == id) remaining.getOrNull(index) ?: remaining.lastOrNull() else active
         return update(closing).copy(selected = next?.id)

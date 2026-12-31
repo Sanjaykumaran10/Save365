@@ -811,8 +811,8 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     closeId?.let { id ->
         val c=openChallenges.firstOrNull{it.id==id}
         if(c!=null) key(id) {
-            CloseChallengeDialog(c,model.busy,onDismiss={closeId=null},onClose={withdrawn ->
-                model.mutate(onCommitted={if(!model.locked)model.showClosedNotice()}){it.close(id,System.currentTimeMillis(),withdrawn)}
+            CloseChallengeDialog(c,model.busy,onDismiss={closeId=null},onClose={withdrawn,reason ->
+                model.mutate(onCommitted={if(!model.locked)model.showClosedNotice()}){it.close(id,System.currentTimeMillis(),withdrawn,reason)}
                 closeId=null
             })
         }
@@ -995,6 +995,7 @@ private fun ClosedChallengeDetails(c:Challenge) {
     val date=Instant.ofEpochMilli(closed).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
     Spacer(Modifier.height(8.dp))
     Text("Closed $date",color=p.muted,fontSize=12.sp)
+    c.closedReason?.let { Text("Reason: $it",color=p.ink,fontSize=13.sp) }
     Text("${money(c.saved)} saved before closing",fontSize=19.sp,fontWeight=FontWeight.Bold)
     Spacer(Modifier.height(5.dp))
     Text("Used / withdrawn: ${money(c.withdrawnAtClose)}",color=p.muted,fontSize=13.sp)
@@ -1003,9 +1004,10 @@ private fun ClosedChallengeDetails(c:Challenge) {
 }
 
 @Composable
-private fun CloseChallengeDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onClose:(Long)->Unit) {
+private fun CloseChallengeDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onClose:(Long,String)->Unit) {
     val p=LocalPalette.current
     var used by remember(c.id) { mutableStateOf(c.saved.toString()) }
+    var reason by remember(c.id) { mutableStateOf("") }
     val amount=used.toLongOrNull()
     val valid=amount!=null && amount in 0L..c.saved
     AlertDialog(onDismissRequest=onDismiss,title={Text("Close challenge?")},text={
@@ -1018,9 +1020,12 @@ private fun CloseChallengeDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onC
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!valid)
             if(valid) Text("Retained at closure: ${money(c.saved-amount!!)}",fontSize=13.sp,color=p.muted)
             else Text("Enter an amount from ₹0 to ${money(c.saved)}.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+            OutlinedTextField(reason,{reason=it.take(120)},label={Text("Reason for closing")},
+                placeholder={Text("e.g. Emergency expense")},minLines=1,maxLines=3,
+                supportingText={Text("${reason.length}/120")})
             Text("This permanently closes the card, keeps past deposits in history, and removes it from active goals. You can start a new challenge afterward. No bank transaction is made.",color=p.muted,fontSize=13.sp)
         }
-    },confirmButton={Button(colors=brandButtonColors(),onClick={amount?.let(onClose)},enabled=valid && !busy){Text("Close challenge")}},
+    },confirmButton={Button(colors=brandButtonColors(),onClick={amount?.let{onClose(it,reason.trim())}},enabled=valid && reason.isNotBlank() && !busy){Text("Close challenge")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 

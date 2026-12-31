@@ -56,8 +56,8 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Capture availability is still subject to device/OS policy. Existing data and PIN remain unchanged.
 
 ## v0.7.0
-- Card actions (⋮) on Home and Challenges include Close challenge and Delete challenge. Closing is irreversible, archives the existing deposits and milestone history, clears any unstruck roll, and lets you record the amount used or withdrawn (whole rupees, from zero up to the recorded savings).
-- Closed cards are read-only and excluded from the active deck and combined active goal. The next open card becomes selected; if none remain, start a new challenge. Closed challenges remain accessible in Challenges, with their deposit history and closure details. They can be deliberately deleted later.
+- Card actions (⋮) on Home and Challenges include Close challenge and Delete challenge. Closing is irreversible, archives the existing deposits and milestone history, clears any unstruck roll, and records a required reason for closing (up to 120 characters) and lets you record the amount used or withdrawn (whole rupees, from zero up to the recorded savings).
+- Closed cards are read-only and excluded from the active deck and combined active goal. The next open card becomes selected; if none remain, start a new challenge. Closed challenges remain accessible in Challenges, with their deposit history, closure reason and closure details. They can be deliberately deleted later.
 - The dashboard separates active totals from previously saved, withdrawn and retained amounts at closure. Historical deposit activity still includes archived deposits; retained amounts are records at closure, not live bank balances. Closing does not move money.
 - Closure fields are optional in JSON and encrypted backups, so legacy data loads as open. CSV continues to export deposit history; use JSON or the encrypted backup to retain closure metadata. No database schema or permissions change.
 
