@@ -7,7 +7,6 @@ import android.os.Build
 import android.net.Uri
 import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
-import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -120,7 +119,7 @@ else lightColorScheme(
     surfaceContainerLow=Color(0xFFFAFBF7),surfaceContainer=p.base,surfaceContainerHigh=Color(0xFFEAEEE5),surfaceContainerHighest=Color(0xFFE2E6DD),
     error=Color(0xFFB42338))
 
-enum class DocumentKind { BACKUP, RESTORE, CSV, JSON }
+enum class DocumentKind { BACKUP, RESTORE, VERIFY_BACKUP, CSV, JSON }
 data class PendingDocument(val kind:DocumentKind,val uri:Uri)
 
 class SavingsModel(application: Application) : AndroidViewModel(application) {
@@ -138,6 +137,8 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     var weeklyReminderDay by mutableStateOf(prefs.weeklyReminderDay);private set
     var pendingDocument by mutableStateOf<PendingDocument?>(null);private set
     var restoreCandidate by mutableStateOf<SavingsState?>(null);private set
+    var backupVerificationSucceeded by mutableStateOf(false);private set
+    var lastVerifiedExport by mutableLongStateOf(prefs.lastVerifiedExport);private set
     var notice by mutableStateOf("");private set
     var celebration by mutableStateOf<MilestoneCelebration?>(null);private set
     fun dismissCelebration(){celebration=null}
@@ -171,12 +172,15 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
         if(weeklyReminderEnabled)ReminderSchedule.schedule(getApplication(),ChallengeMode.WEEKLY)
     }
     fun receiveDocument(kind:DocumentKind,uri:Uri?){if(uri!=null)pendingDocument=PendingDocument(kind,uri)}
-    fun cancelDocument(){pendingDocument=null;restoreCandidate=null}
+    fun cancelDocument(){pendingDocument=null;restoreCandidate=null;backupVerificationSucceeded=false}
     fun processDocument(password: String = "") {
         val doc=pendingDocument?:return
-        if(locked || busy || !loaded)return
+        val verifyOnly=doc.kind==DocumentKind.VERIFY_BACKUP
+        // Proof that a supplied backup is readable is not proof of ownership of
+        // the device vault. This operation may run locked but never reads or writes it.
+        if(busy || (!verifyOnly && (locked || !loaded)))return
         val generation=lockGeneration
-        val snapshot=state
+        val snapshot=if(verifyOnly)null else state
         pendingDocument=null
         busy=true;error=""
         viewModelScope.launch {
@@ -185,45 +189,58 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
                 val restored=withContext(Dispatchers.IO) {
                     val resolver=getApplication<Application>().contentResolver
                     when(doc.kind) {
-                        DocumentKind.RESTORE -> {
-                            val bytes=resolver.openInputStream(doc.uri)?.use { input ->
-                                val out=ByteArrayOutputStream()
-                                val buf=ByteArray(8192)
-                                while(true) {
-                                    val n=input.read(buf)
-                                    if(n<0)break
-                                    require(out.size()+n<=PortableBackup.MAX_BYTES){"Backup too large"}
-                                    out.write(buf,0,n)
-                                }
-                                out.toByteArray()
-                            }?:kotlin.error("Could not open backup")
-                            val clear=PortableBackup.decrypt(bytes,pass)
-                            try{StateJson.decode(String(clear,Charsets.UTF_8))}finally{clear.fill(0)}
+                        DocumentKind.RESTORE, DocumentKind.VERIFY_BACKUP -> {
+                            val bytes=resolver.openInputStream(doc.uri)?.use(BackupRecords::readBounded)
+                                ?:kotlin.error("Could not open backup")
+                            try {
+                                if(verifyOnly){BackupRecords.verify(bytes,pass);null}
+                                else BackupRecords.decode(bytes,pass)
+                            }finally{bytes.fill(0)}
                         }
                         else -> {
+                            val data=checkNotNull(snapshot)
                             val raw=when(doc.kind) {
-                                DocumentKind.CSV -> StateJson.csv(snapshot).toByteArray(Charsets.UTF_8)
-                                DocumentKind.JSON -> StateJson.encode(snapshot).toByteArray(Charsets.UTF_8)
+                                DocumentKind.CSV -> StateJson.csv(data).toByteArray(Charsets.UTF_8)
+                                DocumentKind.JSON -> StateJson.encode(data).toByteArray(Charsets.UTF_8)
                                 DocumentKind.BACKUP -> {
-                                    val clear=StateJson.encode(snapshot).toByteArray(Charsets.UTF_8)
+                                    val clear=StateJson.encode(data).toByteArray(Charsets.UTF_8)
                                     try{PortableBackup.encrypt(clear,pass)}finally{clear.fill(0)}
                                 }
                                 else -> kotlin.error("Unsupported format")
                             }
-                            try { resolver.openOutputStream(doc.uri,"wt")?.use{it.write(raw)}?:kotlin.error("Could not open file") }
-                            finally{raw.fill(0)}
+                            try {
+                                resolver.openOutputStream(doc.uri,"wt")?.use{it.write(raw)}?:kotlin.error("Could not open file")
+                                if(doc.kind==DocumentKind.BACKUP) {
+                                    val readBack=resolver.openInputStream(doc.uri)?.use(BackupRecords::readBounded)
+                                        ?:kotlin.error("Could not verify the written backup")
+                                    try {
+                                        require(java.security.MessageDigest.isEqual(raw,readBack)){"Backup bytes changed"}
+                                        check(BackupRecords.decode(readBack,pass)==data){"Backup records changed"}
+                                    } finally { readBack.fill(0) }
+                                }
+                            } finally { raw.fill(0) }
                             null
                         }
                     }
                 }
-                if(generation==lockGeneration && !locked) {
-                    if(restored!=null)restoreCandidate=restored
-                    else notice=if(doc.kind==DocumentKind.BACKUP)"Encrypted backup saved." else "Export saved."
+                if(doc.kind==DocumentKind.BACKUP){
+                    val at=System.currentTimeMillis()
+                    prefs.lastVerifiedExport=at;lastVerifiedExport=at
+                }
+                if(generation==lockGeneration && (verifyOnly || !locked)) {
+                    when {
+                        verifyOnly -> backupVerificationSucceeded=true
+                        restored!=null -> restoreCandidate=restored
+                        doc.kind==DocumentKind.BACKUP -> notice="Encrypted backup saved and verified."
+                        else -> notice="Export saved."
+                    }
                 }
             } catch(_:Exception) {
-                if(generation==lockGeneration && !locked)error=if(doc.kind==DocumentKind.RESTORE)
-                    "Could not restore. Check the password and backup file. No records were changed."
-                    else "Could not save the file. Please try again."
+                if(generation==lockGeneration && (verifyOnly || !locked))error=when(doc.kind){
+                    DocumentKind.RESTORE,DocumentKind.VERIFY_BACKUP -> "Backup could not be verified. Check the password and file. No records were changed."
+                    DocumentKind.BACKUP -> "Could not save and verify the backup. Choose another location or retry. Existing savings are unchanged."
+                    else -> "Could not save the file. Please try again."
+                }
             } finally{pass.fill('\u0000');busy=false}
         }
     }
@@ -247,7 +264,7 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     var error by mutableStateOf(""); private set
     var biometrics by mutableStateOf(pins.useBiometrics); private set
     private var lockGeneration = 0
-    fun lock() { lockGeneration++; locked = true; error = ""; notice = ""; celebration=null; restoreCandidate = null; pendingDocument=null }
+    fun lock() { lockGeneration++; locked = true; error = ""; notice = ""; celebration=null; restoreCandidate = null; pendingDocument=null; backupVerificationSucceeded=false }
     fun cooldown() = pins.waitSeconds()
     fun clearError() { error = "" }
     private suspend fun loadData(): Boolean {
@@ -347,6 +364,7 @@ class MainActivity : FragmentActivity() {
     }
     private val backupPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){model.receiveDocument(DocumentKind.BACKUP,it)}
     private val restorePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){model.receiveDocument(DocumentKind.RESTORE,it)}
+    private val verifyPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){model.receiveDocument(DocumentKind.VERIFY_BACKUP,it)}
     private val csvPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){model.receiveDocument(DocumentKind.CSV,it)}
     private val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){model.receiveDocument(DocumentKind.JSON,it)}
     private var requestingReminderMode=ChallengeMode.DAILY
@@ -358,6 +376,7 @@ class MainActivity : FragmentActivity() {
         when(kind){
             DocumentKind.BACKUP->backupPicker.launch("Save365-$date.s365")
             DocumentKind.RESTORE->restorePicker.launch(arrayOf("*/*"))
+            DocumentKind.VERIFY_BACKUP->verifyPicker.launch(arrayOf("*/*"))
             DocumentKind.CSV->csvPicker.launch("Save365-deposits-$date.csv")
             DocumentKind.JSON->jsonPicker.launch("Save365-data-$date.json")
         }
@@ -401,11 +420,11 @@ class MainActivity : FragmentActivity() {
             CompositionLocalProvider(LocalPalette provides p) {
                 MaterialTheme(colorScheme=paletteColors(p,dark)) {
                     Surface(Modifier.fillMaxSize(),color=p.base) {
-                        if(model.locked)LockScreen(model,biometricAvailable(),::promptBiometric)
+                        if(model.locked)LockScreen(model,biometricAvailable(),::promptBiometric,onVerifyBackup={pickDocument(DocumentKind.VERIFY_BACKUP)})
                         else {
                             SavingsApp(model,biometricAvailable(),::pickDocument,::enableReminder,::selectTime)
-                            FileDialogs(model)
                         }
+                        FileDialogs(model)
                     }
                 }
             }
@@ -538,11 +557,12 @@ private fun PinField(value: String, onChange: (String)->Unit, label: String) {
         modifier = Modifier.fillMaxWidth())
 }
 @Composable
-private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->Unit) {
+private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->Unit, onVerifyBackup:()->Unit) {
     val p=LocalPalette.current
     var pin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var wait by remember { mutableLongStateOf(model.cooldown()) }
+    var recoveryHelp by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { wait = model.cooldown(); delay(500) } }
     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp),
@@ -569,10 +589,15 @@ private fun LockScreen(model: SavingsModel, available: Boolean, biometric: ()->U
                     Symbol(Glyph.FINGERPRINT,p.accent,Modifier.size(34.dp))
                 }
             }
+            if(model.configured)TextButton(onClick={recoveryHelp=true},enabled=!model.busy){Text("Forgot PIN?")}
+            if(model.busy)LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical=6.dp))
             if (model.error.isNotBlank()) Text(model.error, color = MaterialTheme.colorScheme.error)
             if (!model.configured) { Spacer(Modifier.height(16.dp)); Text("Your PIN and savings stay on this device. Keep your PIN safe.",color=p.muted,textAlign=TextAlign.Center,fontSize=12.sp) }
         }
     }
+    if(recoveryHelp)RecoveryHelpDialog(onDismiss={recoveryHelp=false},onVerify={
+        recoveryHelp=false;onVerifyBackup()
+    })
 }
 private enum class Tab(val label: String, val glyph: Glyph) {
     HOME("Home",Glyph.HOME), CHALLENGES("Challenges",Glyph.STACK), HISTORY("History",Glyph.HISTORY), INSIGHTS("Insights",Glyph.INSIGHTS), SETTINGS("Settings",Glyph.SETTINGS)
@@ -591,6 +616,8 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     var chooseId by remember { mutableStateOf<String?>(null) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var changePin by remember { mutableStateOf(false) }
+    var help by remember { mutableStateOf(false) }
+    var privacy by remember { mutableStateOf(false) }
     var deckInteracting by remember { mutableStateOf(false) }
     var overallInsights by remember { mutableStateOf(true) }
     var today by remember { mutableStateOf(LocalDate.now()) }
@@ -777,7 +804,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                         Surface(shape=RoundedCornerShape(20.dp),color=p.panel,border=BorderStroke(1.dp,p.line)){
                             Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){Text("Dark mode",fontWeight=FontWeight.SemiBold);Text(if(model.darkTheme)"Dark background" else "Light background",color=p.muted,fontSize=12.sp)}
-                                Switch(checked=model.darkTheme,onCheckedChange=model::updateDark)
+                                Switch(checked=model.darkTheme,onCheckedChange=model::updateDark,modifier=Modifier.semantics{contentDescription="Dark mode"})
                             }
                         }
                     }
@@ -787,7 +814,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                             Column(Modifier.fillMaxWidth().padding(16.dp)){
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){Text("Remind me to save",fontWeight=FontWeight.SemiBold);Text("Local notification · time may vary",color=p.muted,fontSize=12.sp)}
-                                    Switch(checked=model.reminderEnabled,onCheckedChange={enableReminder(ChallengeMode.DAILY,it)})
+                                    Switch(checked=model.reminderEnabled,onCheckedChange={enableReminder(ChallengeMode.DAILY,it)},modifier=Modifier.semantics{contentDescription="Daily reminder"})
                                 }
                                 HorizontalDivider(color=p.line)
                                 TextButton(onClick={selectTime(ChallengeMode.DAILY)}){Text("Reminder time: %02d:%02d".format(model.reminderHour,model.reminderMinute))}
@@ -800,7 +827,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                             Column(Modifier.fillMaxWidth().padding(16.dp)){
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){Text("Remind me weekly",fontWeight=FontWeight.SemiBold);Text("Independent of the daily reminder",color=p.muted,fontSize=12.sp)}
-                                    Switch(checked=model.weeklyReminderEnabled,onCheckedChange={enableReminder(ChallengeMode.WEEKLY,it)})
+                                    Switch(checked=model.weeklyReminderEnabled,onCheckedChange={enableReminder(ChallengeMode.WEEKLY,it)},modifier=Modifier.semantics{contentDescription="Weekly reminder"})
                                 }
                                 HorizontalDivider(color=p.line)
                                 var showDays by remember { mutableStateOf(false) }
@@ -823,7 +850,13 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                         Surface(shape=RoundedCornerShape(20.dp),color=p.panel,border=BorderStroke(1.dp,p.line)){
                             Column(Modifier.fillMaxWidth().padding(16.dp)){
                                 Text("Save a password-encrypted backup before updating or changing phones.",color=p.muted,fontSize=13.sp)
+                                if(model.lastVerifiedExport>0)Text("Last verified export: "+
+                                    Instant.ofEpochMilli(model.lastVerifiedExport).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm")),
+                                    fontSize=12.sp,color=p.saved)
+                                else Text("No verified export recorded on this device.",fontSize=12.sp,color=p.muted)
                                 TextButton(onClick={pickDocument(DocumentKind.BACKUP)},enabled=!model.busy){Text("Create encrypted backup")}
+                                HorizontalDivider(color=p.line)
+                                TextButton(onClick={pickDocument(DocumentKind.VERIFY_BACKUP)},enabled=!model.busy){Text("Verify a backup file")}
                                 HorizontalDivider(color=p.line)
                                 TextButton(onClick={pickDocument(DocumentKind.RESTORE)},enabled=!model.busy){Text("Restore from backup")}
                                 HorizontalDivider(color=p.line)
@@ -838,7 +871,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                             Column(Modifier.padding(16.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) { Text("Biometric unlock",fontWeight=FontWeight.SemiBold);Text(if(biometricAvailable)"Use your enrolled biometric" else "Enroll biometrics in Android settings",color=p.muted,fontSize=12.sp) }
-                                    Switch(checked=model.biometrics,onCheckedChange=model::updateBiometricPreference,enabled=!model.busy && biometricAvailable)
+                                    Switch(checked=model.biometrics,onCheckedChange=model::updateBiometricPreference,enabled=!model.busy && biometricAvailable,modifier=Modifier.semantics{contentDescription="Biometric unlock"})
                                 }
                                 HorizontalDivider(color=p.line)
                                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -859,13 +892,17 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.9.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("1.0.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
+                        TextButton(onClick={help=true}){Text("Help & getting started")}
+                        TextButton(onClick={privacy=true}){Text("Privacy policy")}
                     }
                 }
             }
         }
     }
+    if(help)Save365HelpDialog{help=false}
+    if(privacy)Save365PrivacyDialog{privacy=false}
     model.celebration?.let { MilestoneDialog(it,model::dismissCelebration) }
     if(create) CreateChallengeDialog(mode=mode,onDismiss={create=false},onCreate={c->model.mutate{it.add(c)};create=false;tab=Tab.HOME},busy=model.busy)
     if(strike && active?.current!=null) AlertDialog(onDismissRequest={strike=false},
@@ -1251,16 +1288,18 @@ private fun ChooseAmountDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onCho
 @Composable
 private fun FileDialogs(model:SavingsModel) {
     val p=LocalPalette.current
-    model.pendingDocument?.let { doc ->
+    model.pendingDocument?.takeIf{!model.locked || it.kind==DocumentKind.VERIFY_BACKUP}?.let { doc ->
         var password by remember(doc){mutableStateOf("")}
         var confirmation by remember(doc){mutableStateOf("")}
         val backup=doc.kind==DocumentKind.BACKUP
         val restore=doc.kind==DocumentKind.RESTORE
-        val secure=backup||restore
+        val verify=doc.kind==DocumentKind.VERIFY_BACKUP
+        val secure=backup||restore||verify
         val valid=!secure || (password.length in 8..128 && (!backup||password==confirmation))
         AlertDialog(onDismissRequest={model.cancelDocument()},properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),title={Text(when(doc.kind){
             DocumentKind.BACKUP->"Encrypt your backup"
             DocumentKind.RESTORE->"Unlock backup"
+            DocumentKind.VERIFY_BACKUP->"Verify backup"
             DocumentKind.CSV->"Export CSV?"
             DocumentKind.JSON->"Export JSON?"
         })},text={
@@ -1268,6 +1307,7 @@ private fun FileDialogs(model:SavingsModel) {
                 Text(when(doc.kind){
                     DocumentKind.BACKUP->"Choose a separate backup password (8+ characters). You'll need it to restore on any phone. Your PIN and fingerprint are not exported."
                     DocumentKind.RESTORE->"Enter the backup password. You'll review the contents before replacing any records."
+                    DocumentKind.VERIFY_BACKUP->"Check that the file can be decrypted and read. This never reveals, unlocks or replaces your existing savings."
                     else->"This export is not encrypted and includes personal savings records. Keep it private."
                 },color=p.muted)
                 if(secure) {
@@ -1275,13 +1315,17 @@ private fun FileDialogs(model:SavingsModel) {
                     if(backup) OutlinedTextField(confirmation,{confirmation=it.take(128)},label={Text("Confirm password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
                 }
             }
-        },confirmButton={Button(colors=brandButtonColors(),onClick={model.processDocument(password);password="";confirmation=""},enabled=valid && !model.busy){Text(if(restore)"Review backup" else "Save file")}},
+        },confirmButton={Button(colors=brandButtonColors(),onClick={model.processDocument(password);password="";confirmation=""},enabled=valid && !model.busy){Text(if(restore)"Review backup" else if(verify)"Verify" else "Save file")}},
         dismissButton={TextButton(onClick={model.cancelDocument()}){Text("Cancel")}})
     }
-    model.restoreCandidate?.let { candidate ->
+    if(model.backupVerificationSucceeded)AlertDialog(onDismissRequest=model::cancelDocument,
+        properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),title={Text("Backup verified")},
+        text={Text("The file decrypts successfully and contains valid savings records. No records were changed. This check cannot confirm that it is your latest backup. Keep the file and password safe.")},
+        confirmButton={Button(colors=brandButtonColors(),onClick=model::cancelDocument){Text("Done")}})
+    model.restoreCandidate?.takeIf{!model.locked}?.let { candidate ->
         val count=candidate.challenges.sumOf{it.deposits.size}
         val value=candidate.challenges.sumOf{it.saved}
-        AlertDialog(onDismissRequest={model.cancelDocument()},title={Text("Restore savings?")},
+        AlertDialog(onDismissRequest={model.cancelDocument()},properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),title={Text("Restore savings?")},
             text={Text("Backup: ${candidate.challenges.size} challenges, $count recorded deposits, ${money(value)} saved. Restoring replaces all records currently in this app. Your PIN and theme are not changed.")},
             confirmButton={Button(colors=brandButtonColors(),onClick=model::restoreConfirmed,enabled=!model.busy){Text("Replace records")}},
             dismissButton={TextButton(onClick={model.cancelDocument()}){Text("Cancel")}})
