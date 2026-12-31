@@ -21,7 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: gradle --no-daemon testDebugUnitTest lintRelease assembleRelease
+      - run: gradle --no-daemon testDebugUnitTest lintRelease assembleRelease bundleRelease
       - name: Prepare unsigned APK and Android signing tool
         run: |
           mkdir -p release-output
@@ -31,6 +31,20 @@ jobs:
         with:
           name: Save365-unsigned-release
           path: release-output/
+          if-no-files-found: error
+      - name: Check Android App Bundle structure
+        run: |
+          set -euo pipefail
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          unzip -t "$bundle"
+          unzip -Z1 "$bundle" > bundle-entries.txt
+          grep -Fx 'BundleConfig.pb' bundle-entries.txt
+          grep -Fx 'base/manifest/AndroidManifest.xml' bundle-entries.txt
+          grep -Fx 'base/dex/classes.dex' bundle-entries.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Save365-unsigned-bundle
+          path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
