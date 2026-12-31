@@ -14,7 +14,9 @@ data class Challenge(
     val current: Int? = null,
     val rollDay: String = "",
     val rerolls: Int = 0,
-    val celebratedMilestones: Set<Milestone> = emptySet()
+    val celebratedMilestones: Set<Milestone> = emptySet(),
+    val closedAt: Long? = null,
+    val withdrawnAtClose: Long = 0
 ) {
     init {
         require(name.isNotBlank() && name.length <= 60)
@@ -23,15 +25,23 @@ data class Challenge(
         require(deposits.all { it.number in 1..count })
         require(current == null || (current in 1..count && deposits.none { it.number == current }))
         require(rerolls in 0..10)
+        require(withdrawnAtClose in 0L..saved)
+        require(if (closedAt == null) withdrawnAtClose == 0L else closedAt >= 0 && current == null)
     }
     val target: Long get() = count.toLong() * (count + 1) / 2 * multiplier
     val saved: Long get() = deposits.sumOf { it.number.toLong() * multiplier }
     val remaining: Int get() = count - deposits.size
+    val isClosed: Boolean get() = closedAt != null
+    val retainedAtClose: Long get() = if (isClosed) saved - withdrawnAtClose else 0L
+    fun close(at: Long, withdrawn: Long): Challenge {
+        if (isClosed) return this
+        return copy(current = null, closedAt = at, withdrawnAtClose = withdrawn)
+    }
     fun usedToday(day: LocalDate): Int = if (rollDay == day.toString()) rerolls else 0
     fun amount(number: Int): Long = number.toLong() * multiplier
     fun roll(day: LocalDate, random: Random = Random.Default): Challenge {
         val used = usedToday(day)
-        if (remaining == 0 || (current != null && used >= 10)) return this
+        if (isClosed || remaining == 0 || (current != null && used >= 10)) return this
         val struck = deposits.mapTo(hashSetOf()) { it.number }
         val pool = (1..count).filter { it !in struck && it != current }
         if (pool.isEmpty()) return this
@@ -39,28 +49,44 @@ data class Challenge(
             rerolls = used + if (current != null) 1 else 0)
     }
     fun strike(at: Long): Challenge {
+        if (isClosed) return this
         val number = current ?: return this
         return copy(deposits = deposits + Deposit(number, at), current = null)
     }
     fun undo(number: Int): Challenge {
-        if (deposits.none { it.number == number }) return this
+        if (isClosed || deposits.none { it.number == number }) return this
         return copy(deposits = deposits.filterNot { it.number == number },
             current = current ?: number)
     }
 }
 data class SavingsState(val challenges: List<Challenge> = emptyList(), val selected: String? = null) {
-    val active: Challenge? get() = challenges.firstOrNull { it.id == selected } ?: challenges.firstOrNull()
-    fun update(challenge: Challenge) = copy(challenges = challenges.map { if (it.id == challenge.id) challenge else it })
+    val openChallenges: List<Challenge> get() = challenges.filterNot { it.isClosed }
+    val closedChallenges: List<Challenge> get() = challenges.filter { it.isClosed }
+    val active: Challenge? get() = openChallenges.let { open -> open.firstOrNull { it.id == selected } ?: open.firstOrNull() }
+    fun update(challenge: Challenge) = copy(challenges = challenges.map {
+        if (it.id == challenge.id && !it.isClosed) challenge else it
+    })
+    // Archive the card without deleting deposits. Only open cards are selectable.
+    fun close(id: String, at: Long, withdrawn: Long): SavingsState {
+        val open = openChallenges
+        val index = open.indexOfFirst { it.id == id }
+        if (index < 0) return this
+        val closing = open[index].close(at, withdrawn)
+        val remaining = open.filterNot { it.id == id }
+        val next = if (active?.id == id) remaining.getOrNull(index) ?: remaining.lastOrNull() else active
+        return update(closing).copy(selected = next?.id)
+    }
     // New challenges sit behind the current one. Adding a card never changes the
     // selected challenge or the deposit associated with the front of the deck.
     fun add(challenge: Challenge) = copy(challenges = challenges + challenge, selected = active?.id ?: challenge.id)
     // Keep the other cards and their records intact. If the front card is removed,
     // show its next neighbour, or the previous card if it was the last one.
     fun delete(id: String): SavingsState {
-        val index = challenges.indexOfFirst { it.id == id }
-        if (index < 0) return this
+        if (challenges.none { it.id == id }) return this
+        val index = openChallenges.indexOfFirst { it.id == id }
         val remaining = challenges.filterNot { it.id == id }
-        val next = if (active?.id == id) remaining.getOrNull(index) ?: remaining.lastOrNull() else active
+        val open = remaining.filterNot { it.isClosed }
+        val next = if (active?.id == id) open.getOrNull(index) ?: open.lastOrNull() else active
         return copy(challenges = remaining, selected = next?.id)
     }
 }

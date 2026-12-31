@@ -135,6 +135,7 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     var celebration by mutableStateOf<MilestoneCelebration?>(null);private set
     fun dismissCelebration(){celebration=null}
     fun clearNotice(){notice=""}
+    fun showClosedNotice(){notice="Challenge closed. View it under Challenges, or start a new one."}
     fun updateDark(value:Boolean){if(!locked){prefs.darkTheme=value;darkTheme=value}}
     fun updateScreenCapture(value:Boolean){
         if(!locked && !busy){prefs.allowScreenCapture=value;allowScreenCapture=value}
@@ -415,7 +416,7 @@ class MainActivity : FragmentActivity() {
             .setNegativeButtonText("Use PIN").build())
     }
 }
-internal enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT, TRASH, INSIGHTS, TROPHY }
+internal enum class Glyph { HOME, STACK, HISTORY, SETTINGS, LOCK, GRID, CHECK, BACK, PLUS, UNDO, CHEVRON, FINGERPRINT, TRASH, INSIGHTS, TROPHY, MORE }
 @Composable
 internal fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modifier.size(24.dp)) {
     val p=LocalPalette.current
@@ -470,6 +471,7 @@ internal fun Symbol(glyph: Glyph, tint: Color? = null, modifier: Modifier = Modi
                 Glyph.INSIGHTS -> {
                     line(4f,20f,21f,20f);rect(5f,12f,3f,6f,1f);rect(11f,8f,3f,10f,1f);rect(17f,4f,3f,14f,1f)
                 }
+                Glyph.MORE -> { for(y in listOf(5f,12f,19f)) drawCircle(shade,1.65f,Offset(12f,y)) }
                 Glyph.TRASH -> {
                     line(4f,6f,20f,6f);line(9f,6f,9f,3f);line(9f,3f,15f,3f);line(15f,3f,15f,6f)
                     rect(6f,6f,12f,15f,2f);line(10f,10f,10f,17f);line(14f,10f,14f,17f)
@@ -554,12 +556,19 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     var strike by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<Deposit?>(null) }
     var deleteId by remember { mutableStateOf<String?>(null) }
+    var closeId by remember { mutableStateOf<String?>(null) }
+    var historyId by remember { mutableStateOf<String?>(null) }
     var changePin by remember { mutableStateOf(false) }
     var deckInteracting by remember { mutableStateOf(false) }
     var overallInsights by remember { mutableStateOf(true) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); delay(30000) } }
     val active=model.state.active
+    val openChallenges=model.state.openChallenges
+    val closedChallenges=model.state.closedChallenges.sortedByDescending { it.closedAt }
+    val historyChallenge=model.state.challenges.firstOrNull { it.id==historyId && it.isClosed }
+        ?: active ?: closedChallenges.firstOrNull()
+    fun openArchive(id:String) { historyId=id;tab=Tab.HISTORY;board=false }
     LaunchedEffect(tab,board){if(tab!=Tab.HOME || board)deckInteracting=false}
     val snackbar=remember { SnackbarHostState() }
     LaunchedEffect(model.error) { if(model.error.isNotBlank()) { snackbar.showSnackbar(model.error); model.clearError() } }
@@ -569,7 +578,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
         bottomBar={
             if (!board) NavigationBar(containerColor=p.panel, tonalElevation=0.dp) {
                 Tab.entries.forEach { t ->
-                    NavigationBarItem(selected=tab==t,onClick={ tab=t;board=false },
+                    NavigationBarItem(selected=tab==t,onClick={ tab=t;board=false;if(t==Tab.HISTORY)historyId=null },
                         colors=NavigationBarItemDefaults.colors(indicatorColor=p.accentSoft,selectedIconColor=p.accent,selectedTextColor=p.accent,unselectedIconColor=p.muted,unselectedTextColor=p.muted),
                         icon={ Symbol(t.glyph,if(tab==t) p.accent else p.muted) },label={ Text(t.label,fontSize=11.sp) })
                 }
@@ -595,7 +604,8 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                         Box(Modifier.size(100.dp).clip(RoundedCornerShape(30.dp)).background(p.accentSoft),contentAlignment=Alignment.Center) { DiceFace(Modifier.size(55.dp)) }
                         Spacer(Modifier.height(22.dp));Text("Start saving",fontSize=28.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.height(10.dp));Text("Roll a unique amount and set it aside.",color=p.muted,textAlign=TextAlign.Center)
-                        Spacer(Modifier.height(20.dp));Button(colors=brandButtonColors(),onClick={create=true},shape=RoundedCornerShape(15.dp)){Text("Create challenge")}
+                        Spacer(Modifier.height(20.dp));Button(colors=brandButtonColors(),onClick={create=true},enabled=!model.busy,shape=RoundedCornerShape(15.dp)){Text(if(closedChallenges.isEmpty()) "Create challenge" else "Start new challenge")}
+                        if(closedChallenges.isNotEmpty()) TextButton(onClick={tab=Tab.CHALLENGES}){Text("View closed challenges ("+closedChallenges.size+")")}
                     }
                 } else if(board) SavingsBoard(active,Modifier.weight(1f))
                 else {
@@ -608,12 +618,12 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
-                            ChallengeDeck(challenges=model.state.challenges,active=active,busy=model.busy,
+                            ChallengeDeck(challenges=openChallenges,active=active,busy=model.busy,
                                 onSelect={id->model.mutate{it.copy(selected=id)}},
-                                onInteraction={deckInteracting=it},onDelete={id->deleteId=id})
+                                onInteraction={deckInteracting=it},onClose={id->closeId=id},onDelete={id->deleteId=id})
                         }
                         item { RollCard(active,today,model.busy || deckInteracting,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true}) }
-                        item { HomeOverallShortcut(model.state.challenges.size,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=true;tab=Tab.INSIGHTS}) }
+                        item { HomeOverallShortcut(openChallenges.size,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=true;tab=Tab.INSIGHTS}) }
                         item { HomeInsightsShortcut(active,today,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=false;tab=Tab.INSIGHTS}) }
                         item {
                             Surface(onClick={board=true},enabled=!model.busy && !deckInteracting,shape=RoundedCornerShape(18.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
@@ -634,16 +644,13 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     Spacer(Modifier.height(14.dp))
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=12.dp)) {
-                        items(model.state.challenges,key={it.id}) { c->
+                        items(openChallenges,key={it.id}) { c->
                             Surface(onClick={model.mutate{it.copy(selected=c.id)};tab=Tab.HOME},enabled=!model.busy,shape=RoundedCornerShape(20.dp),color=p.panel,border=BorderStroke(1.dp,if(active?.id==c.id) p.accent else p.line)) {
                                 Column(Modifier.fillMaxWidth().padding(17.dp)) {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Text(c.name,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
                                         if(active?.id==c.id) Text("Active",color=p.accent,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-                                        IconButton(onClick={deleteId=c.id},enabled=!model.busy,
-                                            modifier=Modifier.semantics{contentDescription="Delete challenge ${c.name}"}) {
-                                            Symbol(Glyph.TRASH,MaterialTheme.colorScheme.error,Modifier.size(21.dp))
-                                        }
+                                        ChallengeCardMenu(c.name,!model.busy,p.muted,onClose={closeId=c.id},onDelete={deleteId=c.id})
                                     }
                                     Spacer(Modifier.height(12.dp));Text("${money(c.saved)} / ${money(c.target)}",fontSize=19.sp,fontWeight=FontWeight.Bold)
                                     Spacer(Modifier.height(10.dp));LinearProgressIndicator(progress={c.saved.toFloat()/c.target},modifier=Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(20.dp)),color=p.accent,trackColor=p.accentSoft)
@@ -651,23 +658,58 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                                 }
                             }
                         }
+                        if(closedChallenges.isNotEmpty()) {
+                            item {
+                                Text("Closed challenges",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
+                                Text("Your past savings, preserved here.",color=p.muted,fontSize=13.sp)
+                            }
+                            items(closedChallenges,key={it.id}) { c ->
+                                Surface(onClick={openArchive(c.id)},enabled=!model.busy,shape=RoundedCornerShape(20.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
+                                    Column(Modifier.fillMaxWidth().padding(17.dp)) {
+                                        Row(verticalAlignment=Alignment.CenterVertically) {
+                                            Text(c.name,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                                            Text("Closed",color=p.muted,fontSize=12.sp)
+                                            ChallengeCardMenu(c.name,!model.busy,p.muted,onClose=null,onDelete={deleteId=c.id})
+                                        }
+                                        ClosedChallengeDetails(c)
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(verticalAlignment=Alignment.CenterVertically) {
+                                            Text("View deposit history",color=p.accent,fontSize=13.sp,modifier=Modifier.weight(1f))
+                                            Symbol(Glyph.CHEVRON,p.muted,Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Tab.HISTORY -> {
                     Text("Deposit history",fontSize=24.sp,fontWeight=FontWeight.Bold)
-                    Text(active?.name ?: "Choose a challenge",color=p.muted,fontSize=14.sp)
-                    Spacer(Modifier.height(15.dp))
-                    if(active==null || active.deposits.isEmpty()) Text("No deposits recorded yet.",color=p.muted)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(historyChallenge?.name ?: "Choose a challenge",color=p.muted,fontSize=14.sp,modifier=Modifier.weight(1f))
+                        TextButton(onClick={tab=Tab.CHALLENGES}){Text("Change")}
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if(historyChallenge==null) Text("No deposits recorded yet.",color=p.muted)
                     else LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=12.dp)) {
-                        items(active.deposits.asReversed(),key={it.number}) { d->
+                        if(historyChallenge.isClosed) item {
+                            Surface(shape=RoundedCornerShape(16.dp),color=p.panel,border=BorderStroke(1.dp,p.line)){
+                                Column(Modifier.fillMaxWidth().padding(16.dp)){
+                                    Text("Closed · Read-only",fontWeight=FontWeight.SemiBold)
+                                    ClosedChallengeDetails(historyChallenge)
+                                }
+                            }
+                        }
+                        if(historyChallenge.deposits.isEmpty()) item { Text("No deposits recorded.",color=p.muted) }
+                        items(historyChallenge.deposits.asReversed(),key={it.number}) { d->
                             Surface(shape=RoundedCornerShape(16.dp),color=p.panel,border=BorderStroke(1.dp,p.line)) {
                                 Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                                     Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(p.savedSoft),contentAlignment=Alignment.Center) { Symbol(Glyph.CHECK,p.saved,Modifier.size(22.dp)) }
                                     Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)) {
-                                        Text("+${money(active.amount(d.number))}",color=p.saved,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                                        Text("+${money(historyChallenge.amount(d.number))}",color=p.saved,fontSize=20.sp,fontWeight=FontWeight.Bold)
                                         Text(Instant.ofEpochMilli(d.timestamp).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm")),color=p.muted,fontSize=12.sp)
                                     }
-                                    TextButton(onClick={undo=d},enabled=!model.busy){Text("Undo")}
+                                    if(!historyChallenge.isClosed) TextButton(onClick={undo=d},enabled=!model.busy){Text("Undo")}
                                 }
                             }
                         }
@@ -678,7 +720,8 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     Spacer(Modifier.height(12.dp))
                     if(overallInsights) OverallDashboard(model.state.challenges,today,
                         onChooseChallenge={id->if(!model.busy){
-                            if(active?.id==id)overallInsights=false
+                            if(closedChallenges.any{it.id==id})openArchive(id)
+                            else if(active?.id==id)overallInsights=false
                             else model.mutate(onCommitted={overallInsights=false}){it.copy(selected=id)}
                         }},
                         onCreateChallenge={create=true},modifier=Modifier.weight(1f))
@@ -748,7 +791,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.6.2 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.7.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }
@@ -765,6 +808,15 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
         text={Text("This returns the number to the pool and changes only your app records, not your bank balance.")},
         confirmButton={Button(colors=brandButtonColors(),onClick={model.mutate{it.update(active.undo(d.number))};undo=null},enabled=!model.busy){Text("Undo strike")}},
         dismissButton={TextButton(onClick={undo=null}){Text("Cancel")}})}
+    closeId?.let { id ->
+        val c=openChallenges.firstOrNull{it.id==id}
+        if(c!=null) key(id) {
+            CloseChallengeDialog(c,model.busy,onDismiss={closeId=null},onClose={withdrawn ->
+                model.mutate(onCommitted={if(!model.locked)model.showClosedNotice()}){it.close(id,System.currentTimeMillis(),withdrawn)}
+                closeId=null
+            })
+        }
+    }
     deleteId?.let { id ->
         val c=model.state.challenges.firstOrNull{it.id==id}
         if(c!=null) AlertDialog(onDismissRequest={deleteId=null},
@@ -787,17 +839,13 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     }
 }
 @Composable
-private fun ProgressCard(c: Challenge, cardColor:Color, deleteEnabled:Boolean, onDelete:()->Unit) {
-    val p=LocalPalette.current
+private fun ProgressCard(c: Challenge, cardColor:Color, actionsEnabled:Boolean, onClose:()->Unit, onDelete:()->Unit) {
     val percent=(c.saved.toDouble()/c.target*100).toInt()
     Surface(shape=RoundedCornerShape(24.dp),color=cardColor,contentColor=Color.White) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(c.name,fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                IconButton(onClick=onDelete,enabled=deleteEnabled,
-                    modifier=Modifier.semantics{contentDescription="Delete challenge ${c.name}"}) {
-                    Symbol(Glyph.TRASH,Color.White.copy(alpha=if(deleteEnabled).9f else .35f),Modifier.size(22.dp))
-                }
+                ChallengeCardMenu(c.name,actionsEnabled,Color.White.copy(alpha=if(actionsEnabled).9f else .35f),onClose=onClose,onDelete=onDelete)
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -923,6 +971,60 @@ private fun BoardRow(start:Int,end:Int,columns:Int,labels:List<String>,statuses:
     }
 }
 @Composable
+private fun ChallengeCardMenu(name:String,enabled:Boolean,tint:Color,onClose:(()->Unit)?,onDelete:()->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if(!enabled) expanded=false }
+    Box {
+        IconButton(onClick={expanded=true},enabled=enabled,
+            modifier=Modifier.semantics{contentDescription="Challenge actions for $name"}) {
+            Symbol(Glyph.MORE,tint,Modifier.size(23.dp))
+        }
+        DropdownMenu(expanded=expanded && enabled,onDismissRequest={expanded=false}) {
+            if(onClose!=null) DropdownMenuItem(text={Text("Close challenge")},
+                onClick={expanded=false;onClose()})
+            DropdownMenuItem(text={Text("Delete challenge",color=MaterialTheme.colorScheme.error)},
+                onClick={expanded=false;onDelete()})
+        }
+    }
+}
+
+@Composable
+private fun ClosedChallengeDetails(c:Challenge) {
+    val p=LocalPalette.current
+    val closed=c.closedAt ?: return
+    val date=Instant.ofEpochMilli(closed).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+    Spacer(Modifier.height(8.dp))
+    Text("Closed $date",color=p.muted,fontSize=12.sp)
+    Text("${money(c.saved)} saved before closing",fontSize=19.sp,fontWeight=FontWeight.Bold)
+    Spacer(Modifier.height(5.dp))
+    Text("Used / withdrawn: ${money(c.withdrawnAtClose)}",color=p.muted,fontSize=13.sp)
+    Text("Retained at closure: ${money(c.retainedAtClose)}",color=p.muted,fontSize=13.sp)
+    Text("${c.deposits.size} / ${c.count} deposits",color=p.muted,fontSize=12.sp)
+}
+
+@Composable
+private fun CloseChallengeDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onClose:(Long)->Unit) {
+    val p=LocalPalette.current
+    var used by remember(c.id) { mutableStateOf(c.saved.toString()) }
+    val amount=used.toLongOrNull()
+    val valid=amount!=null && amount in 0L..c.saved
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Close challenge?")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text(c.name,fontWeight=FontWeight.SemiBold)
+            Text("Saved so far: ${money(c.saved)}",color=p.accent,fontWeight=FontWeight.Bold,fontSize=20.sp)
+            Text("Record the amount you used or withdrew. Enter 0 if you did not spend any of these savings.")
+            OutlinedTextField(used,{used=it.filter { ch -> ch in '0'..'9' }.take(12)},
+                label={Text("Amount used / withdrawn (₹)")},singleLine=true,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=!valid)
+            if(valid) Text("Retained at closure: ${money(c.saved-amount!!)}",fontSize=13.sp,color=p.muted)
+            else Text("Enter an amount from ₹0 to ${money(c.saved)}.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+            Text("This permanently closes the card, keeps past deposits in history, and removes it from active goals. You can start a new challenge afterward. No bank transaction is made.",color=p.muted,fontSize=13.sp)
+        }
+    },confirmButton={Button(colors=brandButtonColors(),onClick={amount?.let(onClose)},enabled=valid && !busy){Text("Close challenge")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+}
+
+@Composable
 private fun CreateChallengeDialog(onDismiss:()->Unit,onCreate:(Challenge)->Unit,busy:Boolean) {
     val p=LocalPalette.current
     var name by remember{mutableStateOf("365-day savings")};var count by remember{mutableStateOf("365")};var multiplier by remember{mutableStateOf("1")}
@@ -979,7 +1081,7 @@ private fun FileDialogs(model:SavingsModel) {
 }
 
 @Composable
-private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boolean,onSelect:(String)->Unit,onInteraction:(Boolean)->Unit,onDelete:(String)->Unit) {
+private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boolean,onSelect:(String)->Unit,onInteraction:(Boolean)->Unit,onClose:(String)->Unit,onDelete:(String)->Unit) {
     val p=LocalPalette.current
     val index=challenges.indexOfFirst{it.id==active.id}.coerceAtLeast(0)
     val layers=(challenges.size-1).coerceIn(0,2)
@@ -1035,8 +1137,8 @@ private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boole
                     }) {
                         val challenge=challenges[page]
                         ProgressCard(challenge,tone(page),
-                            deleteEnabled=!busy && !pager.isScrollInProgress && pager.settledPage==index && page==index,
-                            onDelete={onDelete(challenge.id)})
+                            actionsEnabled=!busy && !pager.isScrollInProgress && pager.settledPage==index && page==index,
+                            onClose={onClose(challenge.id)},onDelete={onDelete(challenge.id)})
                     }
                 }
             }

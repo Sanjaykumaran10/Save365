@@ -55,6 +55,12 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - The Android secure window is cleared only when capture is enabled, the app is unlocked and the activity is in the foreground. Lock, backgrounding, PIN changes and password dialogs remain protected. Recent-task screenshots are suppressed independently on Android 13+.
 - Capture availability is still subject to device/OS policy. Existing data and PIN remain unchanged.
 
+## v0.7.0
+- Card actions (⋮) on Home and Challenges include Close challenge and Delete challenge. Closing is irreversible, archives the existing deposits and milestone history, clears any unstruck roll, and lets you record the amount used or withdrawn (whole rupees, from zero up to the recorded savings).
+- Closed cards are read-only and excluded from the active deck and combined active goal. The next open card becomes selected; if none remain, start a new challenge. Closed challenges remain accessible in Challenges, with their deposit history and closure details. They can be deliberately deleted later.
+- The dashboard separates active totals from previously saved, withdrawn and retained amounts at closure. Historical deposit activity still includes archived deposits; retained amounts are records at closure, not live bank balances. Closing does not move money.
+- Closure fields are optional in JSON and encrypted backups, so legacy data loads as open. CSV continues to export deposit history; use JSON or the encrypted backup to retain closure metadata. No database schema or permissions change.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 
