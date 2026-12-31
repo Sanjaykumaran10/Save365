@@ -4,7 +4,7 @@ Native Android savings challenge tracker. Generate a unique random deposit, tran
 
 ## Download
 
-[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The stable v1.0.0 build is 3.59 MB (3.43 MiB). [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or INTERNET permission.
+[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The stable v1.1.0 build is 3.54 MB (3.38 MiB). [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or INTERNET permission.
 
 ## Early development features
 - v0.2: neutral light UI, interactive animated dice, optimized row-based savings board.
@@ -93,20 +93,21 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Settings offers the online privacy policy as well as the offline policy text.
 - GitHub Actions runs the read-only [App Store Compliance Playbook](https://github.com/mjmirza/app-store-compliance) by mjmirza, pinned to v2.6.2 commit `72edc225b1d535de043de2b6475857edc93998cf` (OpenRoots Agent License 2.3). Review the report and upstream rule updates before submitting. A critical finding fails the guard; no scan alone certifies Play approval.
 
-## v1.0.2 (privacy-compliance candidate)
+## v1.0.2 (privacy compliance, merged)
 - Public [privacy policy](https://portfolio-psi-six-95.vercel.app/save365/privacy.html) for the ad-free edition, accessible without a login; the offline in-app policy is retained.
 - Developer support contact, aligned public and repository policy, and a [Data Safety declaration draft](DATA_SAFETY.md) for review before submission.
 - Independently generated S365BK01 compatibility fixture covering daily, weekly, goal and archived records. No changes to backup format, package, signing certificate, data storage or permissions.
-- VersionCode 15; verify the signed APK on a phone before publication.
+- VersionCode 15; privacy changes are included in the owner-tested v1.1.0 release.
 
-## v1.1.0 (store-release candidate)
+## v1.1.0 (stable ad-free GitHub release)
 - VersionCode 16; builds an unsigned release APK and Android App Bundle in CI, with ZIP and required-entry checks on the bundle.
 - [Store listing draft](store/LISTING.md), original-brand store icon and feature graphic, [publishing checklist](store/PLAY_CONSOLE.md) and [tester instructions](store/TESTING.md).
-- No new permissions, networking, ads, savings logic, backup format or schema changes. Same package and signing identity. The owner must test the final signed APK.
+- No new permissions, networking, ads, savings logic, backup format or schema changes. Same package and signing identity. The owner confirmed device testing of the signed v1.1.0 APK.
+- The [official bundletool verification workflow](https://github.com/Sanjaykumaran10/Save365/actions/runs/53040618055) passed against the exact v1.1.0 AAB, including 16 KB generated-APK ZIP alignment. See [bundle verification](store/BUNDLE_VERIFICATION.md).
 - Source readiness does not mean Google Play approval. Actual screenshot captures, upload-key enrollment, final declarations and Play account/testing requirements remain outstanding.
 
 ## Status
-v1.0.0 is the currently published stable ad-free APK. v1.0.1 passed CI and its signed APK was confirmed working by the owner and merged. v1.0.2 is under review; v1.1.0 is a separate store-release candidate based on that privacy update. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
+[v1.1.0](https://github.com/Sanjaykumaran10/Save365/releases/tag/v1.1.0) is the currently published stable ad-free APK. The owner confirmed testing of the signed release on 1 January 2027 (IST). The release tag points to the exact successful build source `512dc1944aa5e04f8bde7ae30b4cb1ed1582b938`; the subsequent verification-only workflow is merged in main. No Play submission has occurred. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
 
 Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,000 iterations). The separately chosen backup password is required to restore and is not stored in the file. Restore validates data and asks before replacing existing records. CSV/JSON exports are plaintext and should be kept private. Reminders use WorkManager and are approximate, subject to Android battery restrictions.
 
