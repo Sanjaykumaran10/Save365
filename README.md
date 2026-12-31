@@ -19,7 +19,7 @@ Native Android savings challenge tracker. Generate a unique random deposit, tran
 - This is a manual record keeper, not a banking app. Undo never reverses a real transfer.
 
 ## Build and test
-Open the project in Android Studio with JDK 17, Android SDK 35, and Gradle 8.9. The project does not yet ship a wrapper; choose a local Gradle 8.9 installation in Android Studio, or run:
+Open the project in Android Studio with JDK 17, Android SDK 36, and Gradle 8.11.1. The project does not yet ship a wrapper; choose a local Gradle 8.11.1 installation in Android Studio, or run:
 ```sh
 gradle testDebugUnitTest lintRelease assembleRelease
 ```
@@ -86,6 +86,12 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Offline help, privacy policy, improved accessibility descriptions and expanded backup regression tests. See [privacy policy](PRIVACY.md) and [release checklist](RELEASE_CHECKLIST.md).
 - VersionCode 13, same package name and signing certificate. No network, ads, new permissions or database schema changes. The existing 0.9.0 backup format is unchanged.
 - Android CI passed and the owner confirmed that the signed APK works on their Android phone. Consult the release checklist for broader device-level verification of upgrades, restore, security and accessibility.
+
+## v1.0.1 (compliance update under review)
+- Target and compile SDK 36; Android Gradle plugin 8.10.1 and Gradle 8.11.1. Android 9 minimum support, permanent package and existing vault format are unchanged. VersionCode 14.
+- Optional daily and weekly notifications now explain their purpose before the OS prompts, handle denial and explain how to enable notifications in Android settings. Edge-to-edge uses AndroidX with existing insets-aware layouts.
+- Settings offers the online privacy policy as well as the offline policy text.
+- GitHub Actions runs the read-only [App Store Compliance Playbook](https://github.com/mjmirza/app-store-compliance) by mjmirza, pinned to v2.6.2 commit `72edc225b1d535de043de2b6475857edc93998cf` (OpenRoots Agent License 2.3). Review the report and upstream rule updates before submitting. A critical finding fails the guard; no scan alone certifies Play approval.
 
 ## Status
 v1.0.0 is the first stable, ad-free release. Android CI passed and the owner confirmed successful on-device use of the signed APK. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
