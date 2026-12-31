@@ -1,0 +1,27 @@
+name: Publish Save365 v0.7.0
+on:
+  push:
+    branches: [publish-v0.7.0]
+    paths: [dist/Save365.apk]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed APK bytes
+        run: |
+          echo '3996cd4e2503da3159d043ac8f98aeba2c0f9113a998314a5c8aa4128e160ee9  dist/Save365.apk' | sha256sum -c -
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.7.0 dist/Save365.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target 3d1215b9154d470ae60f5be1d894b0f4ad16df29 \
+            --title "Save365 v0.7.0" \
+            --notes-file dist/RELEASE_NOTES.md \
+            --latest
