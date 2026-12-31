@@ -4,9 +4,9 @@ Native Android savings challenge tracker. Generate a unique random deposit, tran
 
 ## Download
 
-[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The tested v0.7.0 build is 3.53 MB. [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or network permissions.
+[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The stable v1.0.0 build is 3.59 MB (3.43 MiB). [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or network permissions.
 
-## Alpha features
+## Early development features
 - v0.2: neutral light UI, interactive animated dice, optimized row-based savings board.
 - v0.3: persisted light/dark appearance, password-encrypted portable backup/restore, CSV and JSON export, and configurable local reminders.
 - The Phase 2 preview uses a separate package ID (com.sanjay.save365.phase2) from both previous debug-signed builds. It starts with empty data and does not alter either previous installation. The stable release will need a privately managed signing key.
@@ -80,19 +80,19 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Existing v0.8 encrypted records and legacy backups remain readable, with no Room schema change. Custom goal records are intentionally rejected by older app versions to avoid incorrect balances. Make and retain an encrypted pre-upgrade backup before installing; do not downgrade after creating a custom goal. CSV exports append goal amount and deadline columns for these challenges.
 - VersionCode 12; permanent package ID and existing signing workflow are unchanged. No ads, networking or additional permissions.
 
-## v1.0.0 (stable release candidate)
+## v1.0.0 (stable release)
 - Backups created in the app are read back, authenticated and checked against the original records before success is reported. Settings shows the last verified export time; this is not proof the file is still present or current.
 - Validate an existing encrypted backup without restoring it or showing its contents. The lock screen offers a recovery guide: verify and retain the most recent backup before an optional system-level reset. Verification never bypasses the PIN or accesses the current vault.
 - Offline help, privacy policy, improved accessibility descriptions and expanded backup regression tests. See [privacy policy](PRIVACY.md) and [release checklist](RELEASE_CHECKLIST.md).
 - VersionCode 13, same package name and signing certificate. No network, ads, new permissions or database schema changes. The existing 0.9.0 backup format is unchanged.
-- Release acceptance requires on-device testing of upgrade, backup/restore, security and accessibility. No device claims are made solely from CI.
+- Android CI passed and the owner confirmed that the signed APK works on their Android phone. Consult the release checklist for broader device-level verification of upgrades, restore, security and accessibility.
 
 ## Status
-Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
+v1.0.0 is the first stable, ad-free release. Android CI passed and the owner confirmed successful on-device use of the signed APK. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
 
 Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,000 iterations). The separately chosen backup password is required to restore and is not stored in the file. Restore validates data and asks before replacing existing records. CSV/JSON exports are plaintext and should be kept private. Reminders use WorkManager and are approximate, subject to Android battery restrictions.
 
-The stable signing key is retained privately by the owner. Device testing is still required. Do not commit signing credentials or private records.
+The stable signing key is retained privately by the owner. Test backup and recovery on your own device before relying on the app. Do not commit signing credentials or private records.
 
 Copyright © 2026 Sanjay Kumaran V. No reuse license has been selected.
 
