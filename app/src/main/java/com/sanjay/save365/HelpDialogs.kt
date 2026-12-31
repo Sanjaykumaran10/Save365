@@ -53,7 +53,7 @@ internal fun Save365HelpDialog(onDismiss:()->Unit) {
         confirmButton={Button(colors=brandButtonColors(),onClick=onDismiss){Text("Done")}})
 }
 
-private const val privacyPolicyUrl = "https://github.com/Sanjaykumaran10/Save365/blob/main/PRIVACY.md"
+private const val privacyPolicyUrl = "https://portfolio-psi-six-95.vercel.app/save365/privacy.html"
 
 @Composable
 internal fun Save365PrivacyDialog(onDismiss:()->Unit) {
@@ -68,6 +68,7 @@ internal fun Save365PrivacyDialog(onDismiss:()->Unit) {
             HelpSection("Backups and exports","Encrypted backup files are protected by your separate password. CSV and JSON exports are plaintext. If you select cloud storage or another document provider, that provider handles the chosen file under its own policies. Save365 does not control those providers.")
             HelpSection("Retention and deletion","You may delete challenges or clear all app storage using Android Settings. Uninstalling removes the local vault. Backups and exported copies in other locations are not removed automatically; delete them separately if you wish.")
             HelpSection("Permissions","Biometric authentication and optional notifications are used for app unlock and local savings reminders. Android background scheduling uses standard system permissions. No bank connection or payment is made.")
+            HelpSection("External links and support","Opening the online policy uses your browser. Your browser and hosting provider may process normal web requests. Support is voluntary; contact Sanjay Kumaran V at tsanjaykumaran10@gmail.com. Never send private savings records, passwords or backup files.")
             TextButton(onClick={linkFailed=runCatching{uriHandler.openUri(privacyPolicyUrl)}.isFailure}){Text("Read online privacy policy")}
             if(linkFailed) Text("No browser could open the link. The full policy is also available in the Save365 GitHub repository.",fontSize=13.sp)
         }},
