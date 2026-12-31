@@ -29,7 +29,7 @@ import java.util.Locale
 @Composable
 private fun rememberAnalytics(challenge: Challenge, today: LocalDate): SavingsAnalytics {
     val zone = ZoneId.systemDefault()
-    return remember(challenge.deposits, challenge.multiplier, today, zone) {
+    return remember(challenge.deposits, challenge.goalAmount, challenge.multiplier, today, zone) {
         SavingsAnalytics.from(challenge, today, zone)
     }
 }
@@ -285,4 +285,5 @@ internal fun MonthlyTrend(months: List<MonthlySavings>) {
         }
     }
 }
+
 

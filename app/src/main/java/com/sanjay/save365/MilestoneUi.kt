@@ -29,7 +29,7 @@ import kotlin.random.Random
 @Composable
 internal fun MilestoneCollection(challenge: Challenge) {
     val colors = MaterialTheme.colorScheme
-    val reached = remember(challenge.deposits, challenge.multiplier, challenge.count) { challenge.reachedMilestones() }
+    val reached = remember(challenge.deposits, challenge.goalAmount, challenge.multiplier, challenge.count) { challenge.reachedMilestones() }
     Surface(shape = RoundedCornerShape(22.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -110,3 +110,4 @@ internal fun MilestoneDialog(celebration: MilestoneCelebration, onDismiss: () ->
         },
         confirmButton = { Button(colors = brandButtonColors(), onClick = onDismiss) { Text("Keep saving") } })
 }
+

@@ -71,6 +71,15 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - The dashboard separates active totals from previously saved, withdrawn and retained amounts at closure. Historical deposit activity still includes archived deposits; retained amounts are records at closure, not live bank balances. Closing does not move money.
 - Closure fields are optional in JSON and encrypted backups, so legacy data loads as open. CSV continues to export deposit history; use JSON or the encrypted backup to retain closure metadata. No database schema or permissions change.
 
+## v0.9.0 (source, feature preview)
+- Custom goals live in the Daily deck: set a name, exact whole-rupee target and duration. The app produces distinct positive deposit amounts whose sum equals the target; the duration determines the number of deposits and inclusive deadline. The minimum possible target is 1 + 2 + ... + duration; no bank transfer is made by the app.
+- Choose any unused amount manually without spending a dice reroll; the selected amount is saved only when you confirm Strike. Random dice rolling retains its existing ten-reroll daily limit.
+- Rename an open challenge via its card menu without affecting deposits, pending selections or milestone history.
+- An animated illustrated glass savings jar fills with coins according to recorded savings progress; exact figures remain visible.
+- Weekly reminders have their own enable switch, weekday and time, using separate local WorkManager jobs from daily reminders. Delivery is approximate and may shift with device clock/timezone or battery policies.
+- Existing v0.8 encrypted records and legacy backups remain readable, with no Room schema change. Custom goal records are intentionally rejected by older app versions to avoid incorrect balances. Make and retain an encrypted pre-upgrade backup before installing; do not downgrade after creating a custom goal. CSV exports append goal amount and deadline columns for these challenges.
+- VersionCode 12; permanent package ID and existing signing workflow are unchanged. No ads, networking or additional permissions.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 
@@ -79,4 +88,5 @@ Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,0
 The stable signing key is retained privately by the owner. Device testing is still required. Do not commit signing credentials or private records.
 
 Copyright © 2026 Sanjay Kumaran V. No reuse license has been selected.
+
 

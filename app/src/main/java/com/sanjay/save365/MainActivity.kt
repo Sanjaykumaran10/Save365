@@ -78,6 +78,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -130,6 +132,10 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     var reminderEnabled by mutableStateOf(prefs.reminderEnabled);private set
     var reminderHour by mutableIntStateOf(prefs.reminderHour);private set
     var reminderMinute by mutableIntStateOf(prefs.reminderMinute);private set
+    var weeklyReminderEnabled by mutableStateOf(prefs.weeklyReminderEnabled);private set
+    var weeklyReminderHour by mutableIntStateOf(prefs.weeklyReminderHour);private set
+    var weeklyReminderMinute by mutableIntStateOf(prefs.weeklyReminderMinute);private set
+    var weeklyReminderDay by mutableStateOf(prefs.weeklyReminderDay);private set
     var pendingDocument by mutableStateOf<PendingDocument?>(null);private set
     var restoreCandidate by mutableStateOf<SavingsState?>(null);private set
     var notice by mutableStateOf("");private set
@@ -141,17 +147,28 @@ class SavingsModel(application: Application) : AndroidViewModel(application) {
     fun updateScreenCapture(value:Boolean){
         if(!locked && !busy){prefs.allowScreenCapture=value;allowScreenCapture=value}
     }
-    fun updateReminder(value:Boolean) {
+    fun updateReminder(mode:ChallengeMode,value:Boolean) {
         if(value && !ReminderSchedule.canNotify(getApplication())) {
             error="Allow notifications in Android settings to enable reminders.";return
         }
-        prefs.reminderEnabled=value;reminderEnabled=value
-        ReminderSchedule.schedule(getApplication())
+        if(mode==ChallengeMode.WEEKLY){prefs.weeklyReminderEnabled=value;weeklyReminderEnabled=value}
+        else {prefs.reminderEnabled=value;reminderEnabled=value}
+        ReminderSchedule.schedule(getApplication(),mode)
     }
-    fun updateReminderTime(h:Int,m:Int) {
+    fun updateReminderTime(mode:ChallengeMode,h:Int,m:Int) {
         if(locked)return
-        prefs.setTime(h,m);reminderHour=h;reminderMinute=m
-        if(reminderEnabled)ReminderSchedule.schedule(getApplication())
+        if(mode==ChallengeMode.WEEKLY){
+            prefs.setWeeklyTime(h,m);weeklyReminderHour=h;weeklyReminderMinute=m
+            if(weeklyReminderEnabled)ReminderSchedule.schedule(getApplication(),mode)
+        } else {
+            prefs.setTime(h,m);reminderHour=h;reminderMinute=m
+            if(reminderEnabled)ReminderSchedule.schedule(getApplication(),mode)
+        }
+    }
+    fun updateWeeklyReminderDay(day:DayOfWeek){
+        if(locked)return
+        prefs.setWeeklyDay(day);weeklyReminderDay=day
+        if(weeklyReminderEnabled)ReminderSchedule.schedule(getApplication(),ChallengeMode.WEEKLY)
     }
     fun receiveDocument(kind:DocumentKind,uri:Uri?){if(uri!=null)pendingDocument=PendingDocument(kind,uri)}
     fun cancelDocument(){pendingDocument=null;restoreCandidate=null}
@@ -332,8 +349,9 @@ class MainActivity : FragmentActivity() {
     private val restorePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){model.receiveDocument(DocumentKind.RESTORE,it)}
     private val csvPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){model.receiveDocument(DocumentKind.CSV,it)}
     private val jsonPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){model.receiveDocument(DocumentKind.JSON,it)}
+    private var requestingReminderMode=ChallengeMode.DAILY
     private val notifyPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
-        if(granted)model.updateReminder(true) else model.updateReminder(false)
+        model.updateReminder(requestingReminderMode,granted)
     }
     private fun pickDocument(kind:DocumentKind) {
         val date=LocalDate.now().toString()
@@ -344,19 +362,26 @@ class MainActivity : FragmentActivity() {
             DocumentKind.JSON->jsonPicker.launch("Save365-data-$date.json")
         }
     }
-    private fun enableReminder(enabled:Boolean) {
-        if(enabled && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+    private fun enableReminder(mode:ChallengeMode,enabled:Boolean) {
+        if(enabled && Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            requestingReminderMode=mode
             notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else model.updateReminder(enabled)
+        } else model.updateReminder(mode,enabled)
     }
-    private fun selectTime() {
-        val dialog=TimePickerDialog(this,if(model.darkTheme)R.style.Save365TimePickerDark else R.style.Save365TimePickerLight,{_,h,m->model.updateReminderTime(h,m)},model.reminderHour,model.reminderMinute,true)
+    private fun selectTime(mode:ChallengeMode) {
+        val weekly=mode==ChallengeMode.WEEKLY
+        val dialog=TimePickerDialog(this,if(model.darkTheme)R.style.Save365TimePickerDark else R.style.Save365TimePickerLight,
+            {_,h,m->model.updateReminderTime(mode,h,m)},if(weekly)model.weeklyReminderHour else model.reminderHour,
+            if(weekly)model.weeklyReminderMinute else model.reminderMinute,true)
         if(shouldProtectScreen(model.locked,model.allowScreenCapture,foreground))
             dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestingReminderMode=savedInstanceState?.getString("reminderPermissionMode")?.let {
+            runCatching{ChallengeMode.valueOf(it)}.getOrNull()
+        } ?: ChallengeMode.DAILY
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // Keep recent-task thumbnails private independently of foreground screenshots.
         if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false)
@@ -385,6 +410,10 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+    override fun onSaveInstanceState(outState:Bundle) {
+        outState.putString("reminderPermissionMode",requestingReminderMode.name)
+        super.onSaveInstanceState(outState)
     }
     override fun onResume() {
         super.onResume()
@@ -549,7 +578,7 @@ private enum class Tab(val label: String, val glyph: Glyph) {
     HOME("Home",Glyph.HOME), CHALLENGES("Challenges",Glyph.STACK), HISTORY("History",Glyph.HISTORY), INSIGHTS("Insights",Glyph.INSIGHTS), SETTINGS("Settings",Glyph.SETTINGS)
 }
 @Composable
-private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDocument:(DocumentKind)->Unit, enableReminder:(Boolean)->Unit, selectTime:()->Unit) {
+private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDocument:(DocumentKind)->Unit, enableReminder:(ChallengeMode,Boolean)->Unit, selectTime:(ChallengeMode)->Unit) {
     val p=LocalPalette.current
     var tab by remember { mutableStateOf(Tab.HOME) }
     var create by remember { mutableStateOf(false) }
@@ -558,6 +587,8 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     var undo by remember { mutableStateOf<Deposit?>(null) }
     var deleteId by remember { mutableStateOf<String?>(null) }
     var closeId by remember { mutableStateOf<String?>(null) }
+    var renameId by remember { mutableStateOf<String?>(null) }
+    var chooseId by remember { mutableStateOf<String?>(null) }
     var historyId by remember { mutableStateOf<String?>(null) }
     var changePin by remember { mutableStateOf(false) }
     var deckInteracting by remember { mutableStateOf(false) }
@@ -631,9 +662,10 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                             Spacer(Modifier.height(6.dp))
                             ChallengeDeck(challenges=openChallenges,active=active,busy=model.busy,
                                 onSelect={id->model.mutate{it.select(id)}},
-                                onInteraction={deckInteracting=it},onClose={id->closeId=id},onDelete={id->deleteId=id})
+                                onInteraction={deckInteracting=it},onClose={id->closeId=id},onDelete={id->deleteId=id},onRename={id->renameId=id})
                         }
-                        item { RollCard(active,today,model.busy || deckInteracting,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true}) }
+                        item { RollCard(active,today,model.busy || deckInteracting,onRoll={model.mutate { s->s.update(active.roll(LocalDate.now())) }},onStrike={strike=true},onChoose={chooseId=active.id}) }
+                        item(key="jar-"+active.id) { SavingsJar(active) }
                         item { HomeOverallShortcut(model.state.openChallenges.size,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=true;tab=Tab.INSIGHTS}) }
                         item { HomeInsightsShortcut(active,today,enabled=!model.busy && !deckInteracting,onOpen={overallInsights=false;tab=Tab.INSIGHTS}) }
                         item {
@@ -661,8 +693,9 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Text(c.name,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
                                         if(active?.id==c.id) Text("Active",color=p.accent,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-                                        ChallengeCardMenu(c.name,!model.busy,p.muted,onClose={closeId=c.id},onDelete={deleteId=c.id})
+                                        ChallengeCardMenu(c.name,!model.busy,p.muted,onClose={closeId=c.id},onDelete={deleteId=c.id},onRename={renameId=c.id})
                                     }
+                                    c.goalDeadline?.let { Text("Goal deadline: "+it.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),color=p.muted,fontSize=12.sp) }
                                     Spacer(Modifier.height(12.dp));Text("${money(c.saved)} / ${money(c.target)}",fontSize=19.sp,fontWeight=FontWeight.Bold)
                                     Spacer(Modifier.height(10.dp));LinearProgressIndicator(progress={c.saved.toFloat()/c.target},modifier=Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(20.dp)),color=p.accent,trackColor=p.accentSoft)
                                     Spacer(Modifier.height(8.dp));Text("${c.deposits.size} / ${c.count} deposits",color=p.muted,fontSize=12.sp)
@@ -754,10 +787,34 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                             Column(Modifier.fillMaxWidth().padding(16.dp)){
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){Text("Remind me to save",fontWeight=FontWeight.SemiBold);Text("Local notification · time may vary",color=p.muted,fontSize=12.sp)}
-                                    Switch(checked=model.reminderEnabled,onCheckedChange=enableReminder)
+                                    Switch(checked=model.reminderEnabled,onCheckedChange={enableReminder(ChallengeMode.DAILY,it)})
                                 }
                                 HorizontalDivider(color=p.line)
-                                TextButton(onClick=selectTime){Text("Reminder time: %02d:%02d".format(model.reminderHour,model.reminderMinute))}
+                                TextButton(onClick={selectTime(ChallengeMode.DAILY)}){Text("Reminder time: %02d:%02d".format(model.reminderHour,model.reminderMinute))}
+                            }
+                        }
+                    }
+                    item {
+                        Text("Weekly reminder",fontSize=23.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(12.dp))
+                        Surface(shape=RoundedCornerShape(20.dp),color=p.panel,border=BorderStroke(1.dp,p.line)){
+                            Column(Modifier.fillMaxWidth().padding(16.dp)){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){Text("Remind me weekly",fontWeight=FontWeight.SemiBold);Text("Independent of the daily reminder",color=p.muted,fontSize=12.sp)}
+                                    Switch(checked=model.weeklyReminderEnabled,onCheckedChange={enableReminder(ChallengeMode.WEEKLY,it)})
+                                }
+                                HorizontalDivider(color=p.line)
+                                var showDays by remember { mutableStateOf(false) }
+                                Box {
+                                    TextButton(onClick={showDays=true}){Text("Day: "+model.weeklyReminderDay.getDisplayName(TextStyle.FULL,Locale.getDefault()))}
+                                    DropdownMenu(expanded=showDays,onDismissRequest={showDays=false}) {
+                                        DayOfWeek.values().forEach { day ->
+                                            DropdownMenuItem(text={Text(day.getDisplayName(TextStyle.FULL,Locale.getDefault()))},
+                                                onClick={showDays=false;model.updateWeeklyReminderDay(day)})
+                                        }
+                                    }
+                                }
+                                TextButton(onClick={selectTime(ChallengeMode.WEEKLY)}){Text("Reminder time: %02d:%02d".format(model.weeklyReminderHour,model.weeklyReminderMinute))}
+                                Text("Local notification · time may vary",color=p.muted,fontSize=12.sp)
                             }
                         }
                     }
@@ -802,7 +859,7 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
                     }
                     item {
                         Text("About Save365",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp));Text("0.8.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
+                        Spacer(Modifier.height(6.dp));Text("0.9.0 · Offline-first. Save365 records transfers you make manually; it cannot access your bank.",color=p.muted)
                         Spacer(Modifier.height(6.dp));Text("Your records are encrypted on this device. Create a portable backup before uninstalling. Plain CSV and JSON exports are not encrypted.",color=p.muted)
                     }
                 }
@@ -828,6 +885,28 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
             })
         }
     }
+    renameId?.let { id ->
+        model.state.openChallenges.firstOrNull { it.id==id }?.let { challenge ->
+            key(id) {
+                RenameChallengeDialog(challenge,model.busy,onDismiss={renameId=null},onRename={name ->
+                    model.mutate(onCommitted={renameId=null}){state ->
+                        state.openChallenges.firstOrNull { it.id==id }?.let { state.update(it.rename(name)) } ?: state
+                    }
+                })
+            }
+        }
+    }
+    chooseId?.let { id ->
+        model.state.openChallenges.firstOrNull { it.id==id }?.let { challenge ->
+            key(id) {
+                ChooseAmountDialog(challenge,model.busy,onDismiss={chooseId=null},onChoose={number ->
+                    model.mutate(onCommitted={chooseId=null}){state ->
+                        state.openChallenges.firstOrNull { it.id==id }?.let { state.update(it.choose(number)) } ?: state
+                    }
+                })
+            }
+        }
+    }
     deleteId?.let { id ->
         val c=model.state.challenges.firstOrNull{it.id==id}
         if(c!=null) AlertDialog(onDismissRequest={deleteId=null},
@@ -850,13 +929,13 @@ private fun SavingsApp(model: SavingsModel, biometricAvailable: Boolean, pickDoc
     }
 }
 @Composable
-private fun ProgressCard(c: Challenge, cardColor:Color, actionsEnabled:Boolean, onClose:()->Unit, onDelete:()->Unit) {
+private fun ProgressCard(c: Challenge, cardColor:Color, actionsEnabled:Boolean, onClose:()->Unit, onDelete:()->Unit, onRename:()->Unit) {
     val percent=(c.saved.toDouble()/c.target*100).toInt()
     Surface(shape=RoundedCornerShape(24.dp),color=cardColor,contentColor=Color.White) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(c.name,fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                ChallengeCardMenu(c.name,actionsEnabled,Color.White.copy(alpha=if(actionsEnabled).9f else .35f),onClose=onClose,onDelete=onDelete)
+                ChallengeCardMenu(c.name,actionsEnabled,Color.White.copy(alpha=if(actionsEnabled).9f else .35f),onClose=onClose,onDelete=onDelete,onRename=onRename)
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -865,6 +944,7 @@ private fun ProgressCard(c: Challenge, cardColor:Color, actionsEnabled:Boolean, 
             }
             Spacer(Modifier.height(8.dp));Text(money(c.saved),fontSize=36.sp,fontWeight=FontWeight.Bold,color=BrandLime,maxLines=2)
             Text("Goal ${money(c.target)}",color=BrandMutedOnDark,fontSize=13.sp)
+            c.goalDeadline?.let { Text("By "+it.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),color=BrandMutedOnDark,fontSize=12.sp) }
             Spacer(Modifier.height(18.dp))
             LinearProgressIndicator(progress={c.saved.toFloat()/c.target},modifier=Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(9.dp)),color=BrandLime,trackColor=BrandCardTrack)
             Spacer(Modifier.height(13.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -875,7 +955,7 @@ private fun ProgressCard(c: Challenge, cardColor:Color, actionsEnabled:Boolean, 
     }
 }
 @Composable
-private fun RollCard(c:Challenge,day:LocalDate,busy:Boolean,onRoll:()->Unit,onStrike:()->Unit) {
+private fun RollCard(c:Challenge,day:LocalDate,busy:Boolean,onRoll:()->Unit,onStrike:()->Unit,onChoose:()->Unit) {
     val p=LocalPalette.current
     val left=10-c.usedToday(day)
     val canRoll=!busy && c.remaining>0 && (c.current==null || (c.remaining>1 && left>0))
@@ -914,6 +994,9 @@ private fun RollCard(c:Challenge,day:LocalDate,busy:Boolean,onRoll:()->Unit,onSt
             Button(colors=brandButtonColors(),onClick=onStrike,enabled=!busy && c.current!=null,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().height(50.dp)) {
                 Symbol(Glyph.CHECK,if(!busy && c.current!=null)BrandCharcoal else p.muted,Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text("Strike · mark as saved")
             }
+            TextButton(onClick=onChoose,enabled=!busy && c.remaining>0,modifier=Modifier.fillMaxWidth()) {
+                Text("Choose an unused amount")
+            }
             Spacer(Modifier.height(8.dp));Text(if(c.mode==ChallengeMode.WEEKLY) "Aim for one deposit per week. Catch up anytime." else "Strike after transferring the money.",color=p.muted,fontSize=12.sp,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth())
         }
     }
@@ -922,7 +1005,7 @@ private fun RollCard(c:Challenge,day:LocalDate,busy:Boolean,onRoll:()->Unit,onSt
 private fun SavingsBoard(c:Challenge, modifier:Modifier=Modifier) {
     val p=LocalPalette.current
     val statuses=remember(c.id,c.deposits,c.count) { BooleanArray(c.count+1).also{a->c.deposits.forEach{a[it.number]=true}} }
-    val labels=remember(c.count,c.multiplier){List(c.count){c.amount(it+1).toString()}}
+    val labels=remember(c.count,c.multiplier,c.goalAmount){List(c.count){c.amount(it+1).toString()}}
     val listState=rememberLazyListState()
     Column(modifier.fillMaxWidth()) {
         Text(c.name,fontSize=17.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
@@ -983,7 +1066,7 @@ private fun BoardRow(start:Int,end:Int,columns:Int,labels:List<String>,statuses:
     }
 }
 @Composable
-private fun ChallengeCardMenu(name:String,enabled:Boolean,tint:Color,onClose:(()->Unit)?,onDelete:()->Unit) {
+private fun ChallengeCardMenu(name:String,enabled:Boolean,tint:Color,onClose:(()->Unit)?,onDelete:()->Unit,onRename:(()->Unit)?=null) {
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) { if(!enabled) expanded=false }
     Box {
@@ -992,6 +1075,8 @@ private fun ChallengeCardMenu(name:String,enabled:Boolean,tint:Color,onClose:(()
             Symbol(Glyph.MORE,tint,Modifier.size(23.dp))
         }
         DropdownMenu(expanded=expanded && enabled,onDismissRequest={expanded=false}) {
+            if(onRename!=null) DropdownMenuItem(text={Text("Rename challenge")},
+                onClick={expanded=false;onRename()})
             if(onClose!=null) DropdownMenuItem(text={Text("Close challenge")},
                 onClick={expanded=false;onClose()})
             DropdownMenuItem(text={Text("Delete challenge",color=MaterialTheme.colorScheme.error)},
@@ -1068,24 +1153,99 @@ private fun CreateChallengeDialog(mode:ChallengeMode,onDismiss:()->Unit,onCreate
     var name by remember(mode){mutableStateOf(if(weekly)"52-week savings" else "365-day savings")}
     var count by remember(mode){mutableStateOf(if(weekly)"52" else "365")}
     var multiplier by remember(mode){mutableStateOf(if(weekly)"10" else "1")}
+    var custom by remember(mode){mutableStateOf(false)}
+    var target by remember(mode){mutableStateOf("25000")}
+    var duration by remember(mode){mutableStateOf("30")}
     val n=count.toIntOrNull();val m=multiplier.toIntOrNull()
-    val valid=name.isNotBlank() && n!=null && n in 1..3650 && m!=null && m in 1..10000
-    AlertDialog(onDismissRequest=onDismiss,title={Text("New ${mode.label.lowercase()} challenge")},text={
+    val goal=target.toLongOrNull();val days=duration.toIntOrNull()
+    val validGoal=goal!=null && days!=null && Challenge.validGoal(goal,days)
+    val valid=name.isNotBlank() && (weekly || if(custom)validGoal else n!=null && n in 1..3650 && m!=null && m in 1..10000)
+    val date=LocalDate.now()
+    AlertDialog(onDismissRequest=onDismiss,title={Text("New "+mode.label.lowercase()+" challenge")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-            OutlinedTextField(name,{name=it.take(60)},label={Text("Challenge name")},singleLine=true)
+            if(!weekly) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=!custom,onClick={
+                    if(custom && name=="My savings goal")name="365-day savings"
+                    custom=false
+                },label={Text("Random")})
+                FilterChip(selected=custom,onClick={
+                    if(!custom && name=="365-day savings")name="My savings goal"
+                    custom=true
+                },label={Text("Custom goal")})
+            }
+            OutlinedTextField(name,{name=it.take(60)},label={Text("Challenge name")},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(weekly) {
                 Text("52 weekly deposits · ₹10 to ₹520",fontWeight=FontWeight.SemiBold)
                 Text("Roll a random unused amount each week. Every amount can be struck once.",color=p.muted,fontSize=13.sp)
-                Text("Goal ${money(13780L)}",color=p.accent,fontSize=23.sp,fontWeight=FontWeight.Bold)
+                Text("Goal "+money(13780L),color=p.accent,fontSize=23.sp,fontWeight=FontWeight.Bold)
+            } else if(custom) {
+                OutlinedTextField(target,{target=it.filter(Char::isDigit).take(10)},label={Text("Target (₹)")},
+                    singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(duration,{duration=it.filter(Char::isDigit).take(4)},label={Text("Duration (days)")},
+                    singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                Text("Aim for one deposit per day. You can catch up whenever you need.",color=p.muted,fontSize=13.sp)
+                if(validGoal) {
+                    val preview=Challenge.goal("Preview",goal!!,days!!,date)
+                    Text("By "+preview.goalDeadline!!.format(DateTimeFormatter.ofPattern("dd MMM yyyy")),fontWeight=FontWeight.SemiBold)
+                    Text("Goal "+money(preview.target),color=p.accent,fontSize=23.sp,fontWeight=FontWeight.Bold)
+                    Text("Unique deposits: "+money(preview.amount(1))+" to "+money(preview.amount(preview.count)),color=p.muted)
+                } else if(days!=null && days in 1..3650 && goal!=null && goal<Challenge.minimumGoal(days)) {
+                    Text("For "+days+" unique deposits, the minimum target is "+money(Challenge.minimumGoal(days))+". Shorten the duration or increase the target.",
+                        color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+                } else Text("Choose 1–3650 days and a target up to "+money(Challenge.MAX_GOAL)+".",color=p.muted,fontSize=12.sp)
             } else {
                 OutlinedTextField(count,{count=it.filter(Char::isDigit).take(4)},label={Text("Unique deposits (1–3650)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
                 OutlinedTextField(multiplier,{multiplier=it.filter(Char::isDigit).take(5)},label={Text("Multiplier (1–10000)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-                if(valid){val c=n!!.toLong();val f=m!!.toLong();Text("Goal ${money(c*(c+1)/2*f)}",color=p.accent,fontSize=23.sp,fontWeight=FontWeight.Bold);Text("Deposits: ${money(f)} to ${money(c*f)}",color=p.muted)}
+                if(valid){val c=n!!.toLong();val f=m!!.toLong();Text("Goal "+money(c*(c+1)/2*f),color=p.accent,fontSize=23.sp,fontWeight=FontWeight.Bold);Text("Deposits: "+money(f)+" to "+money(c*f),color=p.muted)}
             }
         }
     },confirmButton={Button(colors=brandButtonColors(),onClick={
-        onCreate(if(weekly)Challenge.weekly(name.trim()) else Challenge(name=name.trim(),count=n!!,multiplier=m!!))
+        onCreate(if(weekly)Challenge.weekly(name.trim()) else if(custom)Challenge.goal(name.trim(),goal!!,days!!,LocalDate.now())
+            else Challenge(name=name.trim(),count=n!!,multiplier=m!!))
     },enabled=valid && !busy){Text("Create")}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+}
+
+@Composable
+private fun RenameChallengeDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onRename:(String)->Unit) {
+    var name by remember(c.id){mutableStateOf(c.name)}
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Rename challenge")},
+        text={OutlinedTextField(name,{name=it.take(60)},label={Text("Challenge name")},singleLine=true,modifier=Modifier.fillMaxWidth())},
+        confirmButton={Button(colors=brandButtonColors(),enabled=!busy && name.trim().isNotBlank() && name.trim()!=c.name,
+            onClick={onRename(name.trim())}){Text("Save")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+}
+
+@Composable
+private fun ChooseAmountDialog(c:Challenge,busy:Boolean,onDismiss:()->Unit,onChoose:(Int)->Unit) {
+    val p=LocalPalette.current
+    var query by remember(c.id){mutableStateOf("")}
+    var selectedNumber by remember(c.id){mutableStateOf(c.current)}
+    val unavailable=remember(c.deposits){c.deposits.mapTo(hashSetOf()){it.number}}
+    val available=remember(c.count,c.multiplier,c.goalAmount,unavailable,query){
+        (1..c.count).filter{it !in unavailable && (query.isBlank() || c.amount(it).toString().contains(query))}
+    }
+    val valid=selectedNumber?.let { it in available }==true
+    AlertDialog(onDismissRequest=onDismiss,title={Text("Choose a deposit")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Pick an unused amount. This does not spend a dice reroll or record a deposit.",color=p.muted,fontSize=13.sp)
+            OutlinedTextField(query,{query=it.filter(Char::isDigit).take(10)},label={Text("Search amount (₹)")},
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max=240.dp)) {
+                if(available.isEmpty())item{Text("No matching amounts.",color=p.muted,modifier=Modifier.padding(vertical=12.dp))}
+                items(available,key={it}){number ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled=!busy){selectedNumber=number}.padding(end=8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        RadioButton(selected=number==selectedNumber,onClick={selectedNumber=number},enabled=!busy)
+                        Text(money(c.amount(number)),modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                        if(number==c.current)Text("Current",color=p.muted,fontSize=12.sp)
+                    }
+                }
+            }
+        }
+    },confirmButton={Button(colors=brandButtonColors(),enabled=valid && !busy,onClick={
+        val number=selectedNumber!!
+        if(number==c.current)onDismiss() else onChoose(number)
+    }){Text("Select")} },dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 
 @Composable
@@ -1129,7 +1289,7 @@ private fun FileDialogs(model:SavingsModel) {
 }
 
 @Composable
-private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boolean,onSelect:(String)->Unit,onInteraction:(Boolean)->Unit,onClose:(String)->Unit,onDelete:(String)->Unit) {
+private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boolean,onSelect:(String)->Unit,onInteraction:(Boolean)->Unit,onClose:(String)->Unit,onDelete:(String)->Unit,onRename:(String)->Unit) {
     val p=LocalPalette.current
     val index=challenges.indexOfFirst{it.id==active.id}.coerceAtLeast(0)
     val layers=(challenges.size-1).coerceIn(0,2)
@@ -1186,7 +1346,7 @@ private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boole
                         val challenge=challenges[page]
                         ProgressCard(challenge,tone(page),
                             actionsEnabled=!busy && !pager.isScrollInProgress && pager.settledPage==index && page==index,
-                            onClose={onClose(challenge.id)},onDelete={onDelete(challenge.id)})
+                            onClose={onClose(challenge.id)},onDelete={onDelete(challenge.id)},onRename={onRename(challenge.id)})
                     }
                 }
             }
@@ -1215,4 +1375,5 @@ private fun ChallengeDeck(challenges:List<Challenge>,active:Challenge,busy:Boole
         }
     }
 }
+
 
