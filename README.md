@@ -87,14 +87,20 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - VersionCode 13, same package name and signing certificate. No network, ads, new permissions or database schema changes. The existing 0.9.0 backup format is unchanged.
 - Android CI passed and the owner confirmed that the signed APK works on their Android phone. Consult the release checklist for broader device-level verification of upgrades, restore, security and accessibility.
 
-## v1.0.1 (compliance update under review)
+## v1.0.1 (tested and merged)
 - Target and compile SDK 36; Android Gradle plugin 8.10.1 and Gradle 8.11.1. Android 9 minimum support, permanent package and existing vault format are unchanged. VersionCode 14.
 - Optional daily and weekly notifications now explain their purpose before the OS prompts, handle denial and explain how to enable notifications in Android settings. Edge-to-edge uses AndroidX with existing insets-aware layouts.
 - Settings offers the online privacy policy as well as the offline policy text.
 - GitHub Actions runs the read-only [App Store Compliance Playbook](https://github.com/mjmirza/app-store-compliance) by mjmirza, pinned to v2.6.2 commit `72edc225b1d535de043de2b6475857edc93998cf` (OpenRoots Agent License 2.3). Review the report and upstream rule updates before submitting. A critical finding fails the guard; no scan alone certifies Play approval.
 
+## v1.0.2 (privacy-compliance candidate)
+- Public [privacy policy](https://portfolio-psi-six-95.vercel.app/save365/privacy.html) for the ad-free edition, accessible without a login; the offline in-app policy is retained.
+- Developer support contact, aligned public and repository policy, and a [Data Safety declaration draft](DATA_SAFETY.md) for review before submission.
+- Independently generated S365BK01 compatibility fixture covering daily, weekly, goal and archived records. No changes to backup format, package, signing certificate, data storage or permissions.
+- VersionCode 15; verify the signed APK on a phone before publication.
+
 ## Status
-v1.0.0 is the first stable, ad-free release. Android CI passed and the owner confirmed successful on-device use of the signed APK. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
+v1.0.0 is the currently published stable ad-free APK. v1.0.1 passed CI and its signed APK was confirmed working by the owner and merged. v1.0.2 is under review. Broader device-level verification, including cross-device restore and the security and accessibility checklist, is not implied by this confirmation. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Keep verified encrypted backups and test recovery before relying on the app for irreplaceable financial records.
 
 Backups use AES-256-GCM with random nonce and salt and PBKDF2-HMAC-SHA256 (310,000 iterations). The separately chosen backup password is required to restore and is not stored in the file. Restore validates data and asks before replacing existing records. CSV/JSON exports are plaintext and should be kept private. Reminders use WorkManager and are approximate, subject to Android battery restrictions.
 
