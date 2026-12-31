@@ -7,6 +7,7 @@ import androidx.room.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
+import java.time.LocalDate
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -67,7 +68,12 @@ object StateJson {
         put("challenges", JSONArray().apply { state.challenges.forEach { c ->
             put(JSONObject().apply {
                 put("id", c.id); put("name", c.name); put("count", c.count); put("multiplier", c.multiplier)
-                put("mode", c.mode.name)
+                // An older app rejects GOAL rather than silently miscalculating its deposits.
+                put("mode", if(c.goalAmount != null) "GOAL" else c.mode.name)
+                if(c.goalAmount != null) {
+                    put("goalAmount", c.goalAmount)
+                    put("goalDeadline", c.goalDeadline.toString())
+                }
                 put("current", c.current ?: JSONObject.NULL); put("rollDay", c.rollDay); put("rerolls", c.rerolls)
                 put("celebratedMilestones", JSONArray(c.celebratedMilestones.map { it.name }))
                 put("closedAt", c.closedAt ?: JSONObject.NULL)
@@ -91,13 +97,18 @@ object StateJson {
                 require(list.length() <= Milestone.entries.size)
                 (0 until list.length()).map { Milestone.valueOf(list.getString(it)) }.toSet()
             } ?: emptySet()
+            val storedMode = c.optString("mode", ChallengeMode.DAILY.name)
+            val isGoal = storedMode == "GOAL"
+            require(c.has("goalAmount") == isGoal && c.has("goalDeadline") == isGoal)
             Challenge(c.getString("id"), c.getString("name"), c.getInt("count"), c.getInt("multiplier"),
                 List(deposits.length()) { j -> deposits.getJSONObject(j).let { Deposit(it.getInt("number"), it.getLong("timestamp")) } },
                 if (c.isNull("current")) null else c.getInt("current"), c.getString("rollDay"), c.getInt("rerolls"), awards,
                 if (c.isNull("closedAt")) null else c.getLong("closedAt"),
                 if (c.has("withdrawnAtClose")) c.getLong("withdrawnAtClose") else 0L,
                 if (c.isNull("closedReason")) null else c.getString("closedReason"),
-                ChallengeMode.valueOf(c.optString("mode", ChallengeMode.DAILY.name)))
+                if(isGoal) ChallengeMode.DAILY else ChallengeMode.valueOf(storedMode),
+                if(isGoal) c.getLong("goalAmount") else null,
+                if(isGoal) LocalDate.parse(c.getString("goalDeadline")) else null)
         }, if (root.isNull("selected")) null else root.getString("selected"),
             ChallengeMode.valueOf(root.optString("mode", ChallengeMode.DAILY.name)),
             if (root.isNull("weeklySelected")) null else root.getString("weeklySelected"))
@@ -110,15 +121,17 @@ object StateJson {
         return state
     }
     fun csv(state:SavingsState):String = buildString {
-        append("challenge,number,multiplier,amount_rupees,saved_at_utc\r\n")
+        append("challenge,number,multiplier,amount_rupees,saved_at_utc,goal_amount_rupees,goal_deadline\r\n")
         fun field(value:String):String {
             val safe=if(value.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'"+value else value
             return "\""+safe.replace("\"","\"\"")+"\""
         }
         state.challenges.forEach { c -> c.deposits.forEach { d ->
             append(field(c.name));append(',');append(d.number);append(',');append(c.multiplier);append(',')
-            append(c.amount(d.number));append(',');append(java.time.Instant.ofEpochMilli(d.timestamp));append("\r\n")
+            append(c.amount(d.number));append(',');append(java.time.Instant.ofEpochMilli(d.timestamp));append(',')
+            append(c.goalAmount ?: "");append(',');append(c.goalDeadline ?: "");append("\r\n")
         } }
     }
 }
+
 

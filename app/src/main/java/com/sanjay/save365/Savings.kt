@@ -22,12 +22,18 @@ data class Challenge(
     val closedAt: Long? = null,
     val withdrawnAtClose: Long = 0,
     val closedReason: String? = null,
-    val mode: ChallengeMode = ChallengeMode.DAILY
+    val mode: ChallengeMode = ChallengeMode.DAILY,
+    val goalAmount: Long? = null,
+    val goalDeadline: LocalDate? = null
 ) {
     init {
         require(name.isNotBlank() && name.length <= 60)
         require(count in 1..3650 && multiplier in 1..10000)
         require(mode != ChallengeMode.WEEKLY || (count == 52 && multiplier == 10))
+        require((goalAmount == null) == (goalDeadline == null))
+        require(goalAmount == null || (mode == ChallengeMode.DAILY && multiplier == 1 &&
+            validGoal(goalAmount, count)))
+        require(goalDeadline == null || goalDeadline.year in 1970..9999)
         require(deposits.map { it.number }.distinct().size == deposits.size)
         require(deposits.all { it.number in 1..count })
         require(current == null || (current in 1..count && deposits.none { it.number == current }))
@@ -37,11 +43,20 @@ data class Challenge(
         require(closedReason == null || (closedReason.isNotBlank() && closedReason.length <= 120))
     }
     companion object {
+        const val MAX_GOAL = 1_000_000_000L
+        fun minimumGoal(count: Int): Long = count.toLong() * (count + 1) / 2
+        fun validGoal(amount: Long, count: Int): Boolean =
+            count in 1..3650 && amount in minimumGoal(count)..MAX_GOAL
+        fun goal(name: String, amount: Long, days: Int, start: LocalDate): Challenge {
+            require(validGoal(amount, days))
+            return Challenge(name = name, count = days, goalAmount = amount,
+                goalDeadline = start.plusDays(days.toLong() - 1))
+        }
         fun weekly(name: String = "52-week savings") =
             Challenge(name = name, count = 52, multiplier = 10, mode = ChallengeMode.WEEKLY)
     }
-    val target: Long get() = count.toLong() * (count + 1) / 2 * multiplier
-    val saved: Long get() = deposits.sumOf { it.number.toLong() * multiplier }
+    val target: Long get() = goalAmount ?: (minimumGoal(count) * multiplier)
+    val saved: Long get() = deposits.sumOf { amount(it.number) }
     val remaining: Int get() = count - deposits.size
     val isClosed: Boolean get() = closedAt != null
     val retainedAtClose: Long get() = if (isClosed) saved - withdrawnAtClose else 0L
@@ -51,7 +66,20 @@ data class Challenge(
         return copy(current = null, closedAt = at, withdrawnAtClose = withdrawn, closedReason = reason.trim())
     }
     fun usedToday(day: LocalDate): Int = if (rollDay == day.toString()) rerolls else 0
-    fun amount(number: Int): Long = number.toLong() * multiplier
+    // Goal amounts are distinct positive amounts; distribute the excess evenly
+    // over the triangular minimum, with remainder assigned to the largest slots.
+    fun amount(number: Int): Long {
+        require(number in 1..count)
+        val goal = goalAmount ?: return number.toLong() * multiplier
+        val extra = goal - minimumGoal(count)
+        val remainder = (extra % count).toInt()
+        return number.toLong() + extra / count + if (number > count - remainder) 1L else 0L
+    }
+    fun choose(number: Int): Challenge {
+        if (isClosed || number !in 1..count || deposits.any { it.number == number }) return this
+        return copy(current = number)
+    }
+    fun rename(name: String): Challenge = if (isClosed) this else copy(name = name.trim())
     fun roll(day: LocalDate, random: Random = Random.Default): Challenge {
         val used = usedToday(day)
         if (isClosed || remaining == 0 || (current != null && used >= 10)) return this
@@ -124,3 +152,4 @@ data class SavingsState(
         return copy(challenges = remaining).withSelection(challenge.mode, next?.id)
     }
 }
+

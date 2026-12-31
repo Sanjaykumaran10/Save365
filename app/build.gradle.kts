@@ -11,8 +11,8 @@ android {
         applicationId = "com.sanjay.save365.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.8.0"
+        versionCode = 12
+        versionName = "0.9.0"
         resValue("string", "app_name", "Save365")
     }
     buildTypes {
@@ -50,4 +50,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
 
