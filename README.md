@@ -2,6 +2,10 @@
 
 Native Android savings challenge tracker. Generate a unique random deposit, transfer the amount yourself, then strike it. A 365-deposit challenge totals ₹66,795 before interest.
 
+## Download
+
+[Download the latest signed Android APK](https://github.com/Sanjaykumaran10/Save365/releases/latest/download/Save365.apk) (Android 9+). The tested v0.7.0 build is 3.53 MB. [Release notes and checksum](https://github.com/Sanjaykumaran10/Save365/releases/latest). Install over an existing signed release to retain records; create an encrypted backup first. No bank integration or network permissions.
+
 ## Alpha features
 - v0.2: neutral light UI, interactive animated dice, optimized row-based savings board.
 - v0.3: persisted light/dark appearance, password-encrypted portable backup/restore, CSV and JSON export, and configurable local reminders.
