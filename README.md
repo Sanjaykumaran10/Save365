@@ -80,6 +80,13 @@ GitHub Actions has an Android CI workflow that installs the SDK and Gradle, runs
 - Existing v0.8 encrypted records and legacy backups remain readable, with no Room schema change. Custom goal records are intentionally rejected by older app versions to avoid incorrect balances. Make and retain an encrypted pre-upgrade backup before installing; do not downgrade after creating a custom goal. CSV exports append goal amount and deadline columns for these challenges.
 - VersionCode 12; permanent package ID and existing signing workflow are unchanged. No ads, networking or additional permissions.
 
+## v1.0.0 (stable release candidate)
+- Backups created in the app are read back, authenticated and checked against the original records before success is reported. Settings shows the last verified export time; this is not proof the file is still present or current.
+- Validate an existing encrypted backup without restoring it or showing its contents. The lock screen offers a recovery guide: verify and retain the most recent backup before an optional system-level reset. Verification never bypasses the PIN or accesses the current vault.
+- Offline help, privacy policy, improved accessibility descriptions and expanded backup regression tests. See [privacy policy](PRIVACY.md) and [release checklist](RELEASE_CHECKLIST.md).
+- VersionCode 13, same package name and signing certificate. No network, ads, new permissions or database schema changes. The existing 0.9.0 backup format is unchanged.
+- Release acceptance requires on-device testing of upgrade, backup/restore, security and accessibility. No device claims are made solely from CI.
+
 ## Status
 Alpha; review the Android CI run for build and test status. Not yet device tested. Device-level verification is required for PIN, biometric, encryption, storage durability, accessibility and lock lifecycle. The Room database stores encrypted payloads, not SQLCipher full-database encryption. It does not protect against a fully compromised running device. Do not use for irreplaceable financial records until backup/restore and testing are completed.
 

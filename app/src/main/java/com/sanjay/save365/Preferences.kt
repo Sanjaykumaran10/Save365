@@ -25,6 +25,9 @@ import java.util.concurrent.TimeUnit
 
 class AppPreferences(context: Context) {
     private val prefs=context.getSharedPreferences("save365-ui",Context.MODE_PRIVATE)
+    var lastVerifiedExport:Long
+        get()=prefs.getLong("lastVerifiedExport",0L)
+        set(value){prefs.edit().putLong("lastVerifiedExport",value).apply()}
     var darkTheme: Boolean
         get()=prefs.getBoolean("darkTheme",false)
         set(value){prefs.edit().putBoolean("darkTheme",value).apply()}
