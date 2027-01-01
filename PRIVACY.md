@@ -2,7 +2,7 @@
 
 Last updated: 1 January 2027
 
-Developer: Sanjay Kumaran V. This policy applies to Save365 (com.sanjay.save365.app), the ad-free Android edition, versions 1.0.0–1.0.2. It does not apply to separate ad-supported editions.
+Developer: Sanjay Kumaran V. This policy applies to Save365 (com.sanjay.save365.app), the ad-free Android edition, versions 1.0.0–1.1.0. It does not apply to separate ad-supported editions.
 
 ## What Save365 does
 Save365 is a manual savings challenge tracker. It records savings goals and amounts that you enter. It cannot access a bank account, hold money, initiate a payment, transfer funds, or provide investment or financial advice.
